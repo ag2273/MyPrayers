@@ -115,10 +115,10 @@ class WorshipReminderAlarmsTest {
         assertEquals(null, channel.sound)
         // The recording said is the one of the dhikr shown.
         val recordings = mapOf(
-            "سبحان الله" to R.raw.dhikr_subhan_allah, "أستغفر الله" to R.raw.dhikr_astaghfirullah,
-            "الحمد لله" to R.raw.dhikr_alhamdulillah, "الله أكبر" to R.raw.dhikr_allahu_akbar,
-            "اللهم صلِّ على محمد" to R.raw.dhikr_salat_ala_muhammad, "سبحان الله وبحمده" to R.raw.dhikr_subhan_allah_wa_bihamdihi,
-            "لا إله إلا الله" to R.raw.dhikr_la_ilaha_illallah,
+            "سبحان الله" to R.raw.reminder_dhikr_subhan_allah, "أستغفر الله" to R.raw.reminder_dhikr_astaghfirullah,
+            "الحمد لله" to R.raw.reminder_dhikr_alhamdulillah, "الله أكبر" to R.raw.reminder_dhikr_allahu_akbar,
+            "اللهم صلِّ على محمد" to R.raw.reminder_dhikr_salat_ala_muhammad, "سبحان الله وبحمده" to R.raw.reminder_dhikr_subhan_allah_wa_bihamdihi,
+            "لا إله إلا الله" to R.raw.reminder_dhikr_la_ilaha_illallah,
         )
         assertEquals(listOf(recordings.getValue(text)), said)
         val tap = shadowOf(notification.contentIntent).savedIntent

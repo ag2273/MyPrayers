@@ -18,8 +18,11 @@ import kotlin.coroutines.resume
 /**
  * «بصوت الذكر»: the dhikr reminder says its [DhikrPhrase] aloud with the recording bundled for it, like a notification
  * sound: on the notification stream, and only when the phone would make a notification sound (ringer on, Do Not
- * Disturb off, the «ذكر الله والتسبيح» channel not silenced). Music is ducked while it speaks. Each recording is under
- * 3 seconds, so it is played inside the receiver's broadcast.
+ * Disturb off, the «ذكر الله والتسبيح» channel not silenced). Music is ducked while it speaks. Each recording is about
+ * 3 seconds at most, so it is played inside the receiver's broadcast.
+ *
+ * The reminder has its own recordings (res/raw/reminder_dhikr_*), apart from the downloadable adhkar audio that the
+ * Adhkar lists play, so either set can change without touching the other.
  */
 internal object DhikrVoice {
     /** The text of [phrase] in the notification. */
@@ -37,13 +40,13 @@ internal object DhikrVoice {
     /** The recording of [phrase]. */
     @RawRes
     fun recording(phrase: DhikrPhrase): Int = when (phrase) {
-        DhikrPhrase.SUBHAN_ALLAH -> R.raw.dhikr_subhan_allah
-        DhikrPhrase.ASTAGHFIRULLAH -> R.raw.dhikr_astaghfirullah
-        DhikrPhrase.ALHAMDULILLAH -> R.raw.dhikr_alhamdulillah
-        DhikrPhrase.ALLAHU_AKBAR -> R.raw.dhikr_allahu_akbar
-        DhikrPhrase.SALAT_ALA_MUHAMMAD -> R.raw.dhikr_salat_ala_muhammad
-        DhikrPhrase.SUBHAN_ALLAH_WA_BIHAMDIHI -> R.raw.dhikr_subhan_allah_wa_bihamdihi
-        DhikrPhrase.LA_ILAHA_ILLALLAH -> R.raw.dhikr_la_ilaha_illallah
+        DhikrPhrase.SUBHAN_ALLAH -> R.raw.reminder_dhikr_subhan_allah
+        DhikrPhrase.ASTAGHFIRULLAH -> R.raw.reminder_dhikr_astaghfirullah
+        DhikrPhrase.ALHAMDULILLAH -> R.raw.reminder_dhikr_alhamdulillah
+        DhikrPhrase.ALLAHU_AKBAR -> R.raw.reminder_dhikr_allahu_akbar
+        DhikrPhrase.SALAT_ALA_MUHAMMAD -> R.raw.reminder_dhikr_salat_ala_muhammad
+        DhikrPhrase.SUBHAN_ALLAH_WA_BIHAMDIHI -> R.raw.reminder_dhikr_subhan_allah_wa_bihamdihi
+        DhikrPhrase.LA_ILAHA_ILLALLAH -> R.raw.reminder_dhikr_la_ilaha_illallah
     }
 
     /** Plays a recording and returns once it ends; tests replace it to hear what would be said. */
@@ -72,7 +75,7 @@ internal object DhikrVoice {
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    /** Each recording is under 3 seconds; never hold the broadcast longer than this. */
+    /** Each recording is about 3 seconds at most; never hold the broadcast longer than this. */
     private const val LONGEST_MS = 8_000L
 
     private suspend fun playToEnd(context: Context, @RawRes recording: Int) {
