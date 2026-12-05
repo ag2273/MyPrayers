@@ -359,6 +359,10 @@ class MainActivity : AppCompatActivity() {
                                 scope.launch { settingsStore.setDhikrInterval(hours) }
                             }
 
+                            override fun setDhikrHours(hours: app.mawaqeet.core.DhikrHours?) {
+                                scope.launch { settingsStore.setDhikrHours(hours) }
+                            }
+
                             override fun setAdhkarReminder(set: app.mawaqeet.core.AdhkarSetId, on: Boolean) {
                                 scope.launch { settingsStore.setAdhkarReminder(set, on) }
                             }

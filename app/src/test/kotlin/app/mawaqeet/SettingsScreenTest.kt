@@ -284,6 +284,36 @@ class SettingsScreenTest {
 
     @Test
     @Config(qualifiers = "en")
+    fun `dhikr reminders keep to Sunrise and Isha until chosen hours, from 9 AM to 11 PM, are stored`() {
+        val store = (compose.activity.application as MawaqeetApplication).settings
+        fun dhikr() = runBlocking { store.settings.first() }.alerts.worshipReminders.dhikr
+        runBlocking { store.setDhikrReminder(true) }
+        openSettings("Settings")
+        openPage("Alerts & adhan")
+        try {
+            compose.onNodeWithText("Sunrise to Isha").performScrollTo().assertIsSelected()
+            assertEquals(false, shown("Until"))
+
+            compose.onNodeWithText("Hours I choose").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { dhikr().hours == app.mawaqeet.core.DhikrHours(9, 21) && shown("Until") }
+            compose.onNodeWithText("A different dhikr each time, from 9 AM to 9 PM").performScrollTo().assertIsDisplayed()
+
+            compose.onNodeWithText("Until").performScrollTo().performClick()
+            compose.onNodeWithText("11 PM").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { dhikr().hours == app.mawaqeet.core.DhikrHours(9, 23) }
+
+            compose.onNodeWithText("Sunrise to Isha").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { dhikr().hours == null && !shown("Until") }
+        } finally {
+            runBlocking {
+                store.setDhikrHours(null)
+                store.setDhikrReminder(false)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en")
     fun `morning and evening adhkar reminders are off under Worship reminders, and the morning one at 60 minutes after Fajr is stored`() {
         val store = (compose.activity.application as MawaqeetApplication).settings
         fun reminders() = runBlocking { store.settings.first() }.alerts.worshipReminders

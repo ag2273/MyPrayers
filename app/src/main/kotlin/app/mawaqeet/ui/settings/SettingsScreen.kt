@@ -160,6 +160,9 @@ interface SettingsActions {
     /** Dhikr reminders every [hours] hours, one of [app.mawaqeet.core.DhikrReminder.INTERVAL_HOURS]. */
     fun setDhikrInterval(hours: Int)
 
+    /** «ساعات التذكير» of the dhikr reminder: the hours it keeps to, or null for Sunrise to Isha. */
+    fun setDhikrHours(hours: app.mawaqeet.core.DhikrHours?) {}
+
     /** «أذكار الصباح» or «أذكار المساء» under «تذكيرات العبادة» (#75); [set] is MORNING or EVENING. */
     fun setAdhkarReminder(set: app.mawaqeet.core.AdhkarSetId, on: Boolean)
 

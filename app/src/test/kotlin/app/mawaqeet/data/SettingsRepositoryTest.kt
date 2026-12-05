@@ -324,6 +324,20 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `the dhikr reminder's chosen hours are stored, and going back to Sunrise to Isha clears them`() {
+        withRepository { repo, _ -> repo.setDhikrHours(app.mawaqeet.core.DhikrHours(22, 2)) }
+
+        assertEquals(
+            app.mawaqeet.core.DhikrHours(22, 2),
+            withRepository { repo, _ -> repo.settings.first() }.alerts.worshipReminders.dhikr.hours,
+        )
+
+        withRepository { repo, _ -> repo.setDhikrHours(null) }
+
+        assertEquals(null, withRepository { repo, _ -> repo.settings.first() }.alerts.worshipReminders.dhikr.hours)
+    }
+
+    @Test
     fun `a salawat reminder switched on before the dhikr reminder replaced it comes back on, at its interval`() {
         withRepository { _, store ->
             store.edit {

@@ -559,6 +559,13 @@
     <string name="worship_reminders">تذكيرات العبادة</string>
     <string name="dhikr_reminder">ذكر الله والتسبيح</string>
     <string name="dhikr_reminder_description">ذكر مختلف كل مرة، بين الشروق والعشاء</string>
+    <string name="dhikr_reminder_description_hours">ذكر مختلف كل مرة، من %1$s إلى %2$s</string>
+    <string name="dhikr_hours">ساعات التذكير</string>
+    <string name="dhikr_hours_sun">من الشروق للعشاء</string>
+    <string name="dhikr_hours_custom">ساعات أختارها</string>
+    <string name="dhikr_hours_from">من الساعة</string>
+    <string name="dhikr_hours_to">إلى الساعة</string>
+    <string name="dhikr_hours_overnight">يمتد بعد منتصف الليل إلى اليوم التالي</string>
     <string name="dhikr_sound">بصوت الذكر</string>
     <string name="dhikr_sound_description">يُسمعك الذكر نفسه، وإن أطفأته جاء التنبيه بلا صوت</string>
     <string name="dhikr_channel_name">ذكر الله والتسبيح</string>

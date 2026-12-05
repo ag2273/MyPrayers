@@ -93,6 +93,13 @@ class DisplayFormatter(locale: Locale, digits: DigitStyle) {
     fun clockTime(time: ZonedDateTime, twentyFourHour: Boolean): String =
         (if (twentyFourHour) timeFormatter else clock12Formatter).format(time)
 
+    /** An hour of the day (0 to 23) on the 12-hour clock: `٩ م` / `9 PM`, midnight `١٢ ص` / `12 AM`. */
+    fun hourOfDay(hour: Int): String {
+        val twelve = number(if (hour % 12 == 0) 12 else hour % 12)
+        val evening = hour >= 12
+        return if (arabic) "$twelve ${if (evening) "م" else "ص"}" else "$twelve ${if (evening) "PM" else "AM"}"
+    }
+
     /** Weekday, day, month and year:`الأحد، ٨ نوفمبر ٢٠٢٦` / `Sunday, 8 November 2026`. */
     fun gregorianDate(date: LocalDate): String = gregorianFormatter.format(date)
 
