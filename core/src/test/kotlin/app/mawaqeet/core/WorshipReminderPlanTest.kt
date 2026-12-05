@@ -188,4 +188,46 @@ class WorshipReminderPlanTest {
         assertEquals(Duration.ofHours(2), Duration.between(core.prayerDay(LocalDate.parse("2026-11-08")).sunrise.toInstant(), first.instant))
         assertEquals(8, first.instant.atZone(cairo).hour)
     }
+
+    private fun dhikrBetween(fromHour: Int, toHour: Int, intervalHours: Int = 2) = PrayerSettings.Default.copy(
+        alerts = AlertSettings(
+            worshipReminders = WorshipReminders(
+                dhikr = DhikrReminder(enabled = true, intervalHours = intervalHours, hours = DhikrHours(fromHour, toHour)),
+            ),
+        ),
+    )
+
+    @Test
+    fun `with chosen hours the reminders start on the start hour and the last comes on the end hour`() {
+        val plan = planAt(makkah("2026-11-08", "00:30"), dhikrBetween(9, 21, intervalHours = 2))
+
+        assertEquals(listOf("09:00", "11:00", "13:00", "15:00", "17:00", "19:00", "21:00"), plan.dhikrTimes(riyadh, "2026-11-08"))
+    }
+
+    @Test
+    fun `an end hour before the start hour runs past midnight, and the next night starts its own`() {
+        val plan = planAt(makkah("2026-11-08", "00:30"), dhikrBetween(22, 2, intervalHours = 1))
+
+        val night = plan.worshipReminders.filter { it.kind == WorshipReminderKind.DHIKR && it.prayerDay == LocalDate.parse("2026-11-08") }
+        assertEquals(
+            listOf("2026-11-08T22:00", "2026-11-08T23:00", "2026-11-09T00:00", "2026-11-09T01:00", "2026-11-09T02:00"),
+            night.map { it.instant.atZone(riyadh).toLocalDateTime().toString() },
+        )
+        // The night that began the evening before is still running at 00:30: its 01:00 and 02:00 come, once each.
+        val early = plan.worshipReminders.filter { it.instant.atZone(riyadh).toLocalDate() == LocalDate.parse("2026-11-08") }
+        assertEquals(listOf("01:00", "02:00", "22:00", "23:00"), early.map { it.instant.atZone(riyadh).toLocalTime().toString() })
+    }
+
+    @Test
+    fun `chosen hours are whole hours of the day, and the start and end differ`() {
+        assertFailsWith<IllegalArgumentException> { DhikrHours(9, 9) }
+        assertFailsWith<IllegalArgumentException> { DhikrHours(-1, 9) }
+        assertFailsWith<IllegalArgumentException> { DhikrHours(9, 24) }
+    }
+
+    @Test
+    fun `turning dhikr off keeps the chosen hours, and without hours it keeps to Sunrise and Isha`() {
+        assertEquals(null, DhikrReminder().hours)
+        assertEquals(DhikrHours(9, 21), DhikrReminder(enabled = false, hours = DhikrHours(9, 21)).hours)
+    }
 }

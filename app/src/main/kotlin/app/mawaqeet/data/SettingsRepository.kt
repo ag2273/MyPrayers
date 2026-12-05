@@ -36,6 +36,7 @@ import app.mawaqeet.core.QiyamStyle
 import app.mawaqeet.core.SunnahPrayerReminders
 import app.mawaqeet.core.KahfReminder
 import app.mawaqeet.core.SunnahFast
+import app.mawaqeet.core.DhikrHours
 import app.mawaqeet.core.DhikrReminder
 import app.mawaqeet.core.SilenceMode
 import app.mawaqeet.core.WorshipReminders
@@ -359,6 +360,22 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[SALAWAT_INTERVAL_HOURS] = hours }
     }
 
+    /**
+     * «ساعات التذكير» of the dhikr reminder: [hours] it keeps to, or null for Sunrise to Isha; kept while it is off.
+     * Stored as two hour keys, both removed for null.
+     */
+    suspend fun setDhikrHours(hours: DhikrHours?) {
+        store.edit {
+            if (hours == null) {
+                it.remove(DHIKR_START_HOUR)
+                it.remove(DHIKR_END_HOUR)
+            } else {
+                it[DHIKR_START_HOUR] = hours.startHour
+                it[DHIKR_END_HOUR] = hours.endHour
+            }
+        }
+    }
+
     /** «أذكار الصباح» or «أذكار المساء» under «تذكيرات العبادة» (#75); [set] is MORNING or EVENING. */
     suspend fun setAdhkarReminder(set: AdhkarSetId, on: Boolean) {
         store.edit { it[adhkarReminderKeys(set).first] = on }
@@ -570,6 +587,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
                     intervalHours = this[SALAWAT_INTERVAL_HOURS]?.takeIf { it in DhikrReminder.INTERVAL_HOURS }
                         ?: default.worshipReminders.dhikr.intervalHours,
                     sound = this[DHIKR_SOUND] ?: default.worshipReminders.dhikr.sound,
+                    hours = dhikrHours(),
                 ),
                 morningAdhkar = adhkarReminder(AdhkarSetId.MORNING, default.worshipReminders.morningAdhkar),
                 eveningAdhkar = adhkarReminder(AdhkarSetId.EVENING, default.worshipReminders.eveningAdhkar),
@@ -655,6 +673,17 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
         /** «بصوت الذكر» of the dhikr reminder, which took over the salawat keys above. */
         private val DHIKR_SOUND = booleanPreferencesKey("worship_dhikr_sound")
+
+        /** «ساعات التذكير» of the dhikr reminder; both absent means Sunrise to Isha. */
+        private val DHIKR_START_HOUR = intPreferencesKey("worship_dhikr_start_hour")
+        private val DHIKR_END_HOUR = intPreferencesKey("worship_dhikr_end_hour")
+
+        /** The stored [DhikrHours], or null when none (or a broken pair) is stored. */
+        private fun Preferences.dhikrHours(): DhikrHours? {
+            val start = this[DHIKR_START_HOUR] ?: return null
+            val end = this[DHIKR_END_HOUR] ?: return null
+            return runCatching { DhikrHours(start, end) }.getOrNull()
+        }
 
         /** Worship Reminders (#75): the morning and evening adhkar reminders, on or off, and their minutes after the Prayer. */
         private fun adhkarReminderKeys(set: AdhkarSetId) = when (set) {
