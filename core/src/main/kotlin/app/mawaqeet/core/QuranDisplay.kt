@@ -5,6 +5,8 @@ data class QuranDisplay(
     val pageMode: PageMode = PageMode.AUTO,
     val paper: PaperColour = PaperColour.BEIGE,
     val night: QuranNight = QuranNight.FOLLOW_APP,
+    /** The Study Book the tafsir sheet opens on (a Quranpedia book id). */
+    val defaultTafsir: Int = StudyBooks.MUYASSAR.id,
 )
 
 /** How many Mushaf Pages the reader shows at once (Settings → القرآن → عرض الصفحات). */

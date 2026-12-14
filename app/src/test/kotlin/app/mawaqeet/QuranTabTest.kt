@@ -18,6 +18,7 @@ import app.mawaqeet.core.MushafRecord
 import app.mawaqeet.core.QuranIndex
 import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.TextRecord
+import app.mawaqeet.core.StudyRecord
 import app.mawaqeet.core.VerseKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -170,6 +171,15 @@ class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
     override fun pageFont(page: Int): ByteArray {
         if (!online) throw IOException("offline")
         return font
+    }
+
+    /** A made-up tafsir: «تفسير الآية n», with Al-Fatihah 6 and 7 explained together. */
+    override fun studyBook(book: Int, sink: (StudyRecord) -> Unit) {
+        if (!online) throw IOException("offline")
+        for (id in 1..QuranIndex.VERSES) {
+            val verse = QuranIndex.verseOf(id)
+            sink(StudyRecord(verse, if (verse.surah == 1 && verse.ayah >= 6) "تفسير الآيتين" else "تفسير الآية ${verse.ayah}"))
+        }
     }
 
     /** Placeholder text for every verse, except two short typed verses that searches can find. */

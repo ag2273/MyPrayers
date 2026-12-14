@@ -6,6 +6,10 @@ import app.mawaqeet.core.MushafRecord
 import app.mawaqeet.core.QuranFiles
 import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.TextRecord
+import app.mawaqeet.core.QuranIndex
+import app.mawaqeet.core.StudyRecord
+import app.mawaqeet.core.VerseKey
+import java.util.zip.GZIPInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -50,6 +54,7 @@ data class QfToken(val accessToken: String, val clientId: String, val apiBase: S
 class QuranFoundationRemote(
     private val tokenUrl: String = TOKEN_URL,
     private val fontBase: String = FONT_BASE,
+    private val studyBase: String = STUDY_BASE,
     private val now: () -> Long = System::currentTimeMillis,
 ) : QuranRemote {
     @Volatile
@@ -72,6 +77,9 @@ class QuranFoundationRemote(
         val t = token()
         open(t.apiBase.trimEnd('/') + "/resources/snapshots/quran_core/1", t).use { readQuranCore(it, sink) }
     }
+
+    override fun studyBook(book: Int, sink: (StudyRecord) -> Unit) =
+        open("${studyBase.trimEnd('/')}/tafsir-book-$book.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
 
     override fun pageFont(page: Int): ByteArray = open("${fontBase.trimEnd('/')}/p$page.ttf").use { it.readBytes() }
 
@@ -97,6 +105,9 @@ class QuranFoundationRemote(
         const val TOKEN_URL = "https://mawaqeet.nileorbit.com/api/quran-token"
         const val FONT_BASE = "https://verses.quran.foundation/fonts/quran/hafs/v2/ttf"
 
+        /** Quranpedia's versioned open-data dumps: tafsir and other Study Books, free to use in apps. */
+        const val STUDY_BASE = "https://api.quranpedia.net/dumps"
+
         /** QCF V2: the King Fahd Complex Madinah Mushaf, 1421H print. */
         const val MUSHAF_ID = 1
 
@@ -120,6 +131,54 @@ class QuranFoundationRemote(
             }
             if (access == null || client == null || expiresIn <= 0) throw IOException("Bad token answer")
             return QfToken(access!!, client!!, base ?: "https://apis.quran.foundation/content/api/v4", now + expiresIn * 1000)
+        }
+
+        /**
+         * Reads a Quranpedia book dump (`{"book":…,"ayahs":[{"surah","ayah","content":[{"text"…}]}]}`), handing each
+         * verse's entry to [sink]; an entry in several parts is joined with blank lines.
+         */
+        fun readStudyDump(input: InputStream, sink: (StudyRecord) -> Unit) {
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() != "ayahs") {
+                        r.skipValue()
+                        continue
+                    }
+                    r.beginArray()
+                    while (r.hasNext()) {
+                        var surah = 0
+                        var ayah = 0
+                        val parts = mutableListOf<String>()
+                        r.beginObject()
+                        while (r.hasNext()) {
+                            when (r.nextName()) {
+                                "surah" -> surah = r.nextInt()
+                                "ayah" -> ayah = r.nextInt()
+                                "content" -> {
+                                    r.beginArray()
+                                    while (r.hasNext()) {
+                                        r.beginObject()
+                                        while (r.hasNext()) {
+                                            if (r.nextName() == "text" && r.peek() == JsonToken.STRING) parts += r.nextString() else r.skipValue()
+                                        }
+                                        r.endObject()
+                                    }
+                                    r.endArray()
+                                }
+                                else -> r.skipValue()
+                            }
+                        }
+                        r.endObject()
+                        val text = parts.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+                        if (surah in 1..QuranIndex.SURAHS && ayah in 1..QuranIndex.versesIn(surah) && text.isNotEmpty()) {
+                            sink(StudyRecord(VerseKey(surah, ayah), text))
+                        }
+                    }
+                    r.endArray()
+                }
+                r.endObject()
+            }
         }
 
         /** Reads the `quran_core` Content Sync snapshot, handing each verse and word record to [sink]. */

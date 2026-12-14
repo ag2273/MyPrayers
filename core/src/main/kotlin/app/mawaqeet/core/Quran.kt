@@ -210,6 +210,10 @@ interface QuranRemote {
     /** The QCF V2 TrueType font of [page]. */
     @Throws(IOException::class)
     fun pageFont(page: Int): ByteArray
+
+    /** Streams every verse entry of Study Book [book] (a Quranpedia book id) to [sink], in any order. */
+    @Throws(IOException::class)
+    fun studyBook(book: Int, sink: (StudyRecord) -> Unit)
 }
 
 /** The Quran's files on this phone (app-private storage). Names are relative paths like `layout/p003.tsv`. */
@@ -379,6 +383,85 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         return hits
     }
 
+    /** The verse's Uthmani text, or null while the Quran's text isn't on the phone. */
+    fun verseText(verse: VerseKey): String? = loadVerses()?.getOrNull(QuranIndex.verseId(verse) - 1)?.words?.joinToString(" ")
+
+    /** Whether Study Book [book] is on the phone. */
+    fun hasBook(book: StudyBook): Boolean = files.exists(bookFile(book.id))
+
+    /** Fetches Study Book [book] if it isn't on the phone yet. */
+    @Throws(IOException::class)
+    fun ensureBook(book: StudyBook) {
+        val name = bookFile(book.id)
+        if (files.exists(name)) return
+        synchronized(bookLock) {
+            if (files.exists(name)) return
+            val entries = java.util.TreeMap<Int, String>()
+            remote.studyBook(book.id) { r ->
+                val text = r.text.trim()
+                if (text.isNotEmpty()) entries[QuranIndex.verseId(r.verse)] = text
+            }
+            if (entries.isEmpty()) throw IOException("Empty study book ${book.id}")
+            // One verse a line: its id, then its text with line breaks kept as \n.
+            val text = entries.entries.joinToString("\n") { (id, t) ->
+                id.toString() + "\t" + t.replace("\\", "\\\\").replace("\n", "\\n").replace('\t', ' ')
+            }
+            files.write(name, text.toByteArray(Charsets.UTF_8))
+            books.remove(book.id)
+        }
+    }
+
+    private val bookLock = Any()
+    private val books = java.util.concurrent.ConcurrentHashMap<Int, Map<Int, String>>()
+
+    private fun loadBook(book: StudyBook): Map<Int, String>? {
+        books[book.id]?.let { return it }
+        val text = files.read(bookFile(book.id))?.toString(Charsets.UTF_8) ?: return null
+        val parsed = HashMap<Int, String>()
+        for (row in text.lineSequence()) {
+            val tab = row.indexOf('\t')
+            if (tab <= 0) continue
+            parsed[row.substring(0, tab).toInt()] = unescape(row.substring(tab + 1))
+        }
+        // Keep one book in memory at a time: they run to megabytes.
+        books.clear()
+        books[book.id] = parsed
+        return parsed
+    }
+
+    private fun unescape(s: String): String {
+        if ('\\' !in s) return s
+        val out = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length) {
+                out.append(if (s[i + 1] == 'n') '\n' else s[i + 1])
+                i += 2
+            } else {
+                out.append(c)
+                i++
+            }
+        }
+        return out.toString()
+    }
+
+    /**
+     * What [book] says about [verse], or null when the book says nothing about it or isn't on the phone. When the book
+     * explains neighbouring verses of the surah in one text, the entry names all of them.
+     */
+    fun study(book: StudyBook, verse: VerseKey): StudyEntry? {
+        val entries = loadBook(book) ?: return null
+        val id = QuranIndex.verseId(verse)
+        val text = entries[id] ?: return null
+        var first = verse.ayah
+        while (first > 1 && entries[id - (verse.ayah - first) - 1] == text) first--
+        var last = verse.ayah
+        val count = QuranIndex.versesIn(verse.surah)
+        while (last < count && entries[id + (last - verse.ayah) + 1] == text) last++
+        return StudyEntry(book, verse.surah, first..last, text)
+    }
+
     /** What of the Mushaf is on the phone now. */
     fun onPhone(): MushafOnPhone {
         val layout = loadIndex() != null
@@ -389,7 +472,7 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
             if (font > 0) ready++
             bytes += font + files.size(pageFile(page))
         }
-        return MushafOnPhone(layout, ready, bytes + files.size(INDEX) + files.size(TEXT))
+        return MushafOnPhone(layout, ready, bytes + files.size(INDEX) + files.size(TEXT) + files.size(bookFile(StudyBooks.MUYASSAR.id)))
     }
 
     /**
@@ -400,6 +483,8 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     fun downloadMushaf(onPage: (MushafOnPhone) -> Unit = {}, keepGoing: () -> Boolean = { true }) {
         ensureLayout()
         ensureText()
+        // Al-Muyassar comes with the Mushaf, so every verse has its tafsir offline.
+        ensureBook(StudyBooks.MUYASSAR)
         var now = onPhone()
         onPage(now)
         for (page in 1..QuranIndex.PAGES) {
@@ -421,6 +506,8 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
             index = null
             files.delete(TEXT)
             verses = null
+            files.delete(bookFile(StudyBooks.MUYASSAR.id))
+            books.clear()
             for (page in 1..QuranIndex.PAGES) {
                 files.delete(fontFile(page))
                 files.delete(pageFile(page))
@@ -512,15 +599,17 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     companion object {
         /**
          * The whole Mushaf on the phone, in bytes: the 604 QCF V2 page fonts (208,121,760 bytes, measured
-         * 2026-12-14), the layout files written from Content Sync (about 1.4 MB) and the text for search (2.7 MB).
+         * 2026-12-14), the layout files written from Content Sync (about 1.4 MB) and the text for search (2.7 MB) and al-Muyassar (2.5 MB, Quranpedia dump 2026-08-10).
          */
-        const val MUSHAF_BYTES: Long = 208_121_760L + 1_364_569L + 2_686_735L
+        const val MUSHAF_BYTES: Long = 208_121_760L + 1_364_569L + 2_686_735L + 2_544_478L
 
         private const val LINES = 15
         private const val INDEX = "layout/index.tsv"
         private const val TEXT = "text/verses.tsv"
 
         // Built by hand, not with format(): on an Arabic phone format() writes Arabic digits.
+        private fun bookFile(id: Int) = "books/$id.tsv"
+
         private fun pageFile(page: Int) = "layout/p" + page.toString().padStart(3, '0') + ".tsv"
 
         private fun fontFile(page: Int) = "fonts/v2/p" + page.toString().padStart(3, '0') + ".ttf"

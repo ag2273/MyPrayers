@@ -66,6 +66,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import app.mawaqeet.ui.quran.QuranJump
+import app.mawaqeet.ui.quran.QuranVerseSheet
+import app.mawaqeet.ui.quran.libraryStudy
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.mawaqeet.ui.quran.QuranPages
 import app.mawaqeet.ui.quran.QuranToolsBar
@@ -192,6 +194,8 @@ class MainActivity : AppCompatActivity() {
                 // The Quran tab's index or search, when open ("index" / "search"), and where they last sent the reader.
                 var quranPanel by rememberSaveable { mutableStateOf<String?>(null) }
                 var quranJump by remember { mutableStateOf<QuranJump?>(null) }
+                // The verse a long press chose: its sheet is open while it is set.
+                var quranSelected by remember { mutableStateOf<app.mawaqeet.core.VerseKey?>(null) }
                 // The open Settings page, over the tabs (no bottom bar); null shows the tabs.
                 var settingsRoute by rememberSaveable { mutableStateOf<SettingsRoute?>(null) }
                 var showLocation by rememberSaveable { mutableStateOf(false) }
@@ -669,6 +673,8 @@ class MainActivity : AppCompatActivity() {
                                 onPageSettled = { page -> quranPage = page; scope.launch { settingsStore.setLastReadPage(page) } },
                                 onTap = { quranBars = !quranBars; quranJump = quranJump?.copy(verse = null) },
                                 jump = quranJump,
+                                selected = quranSelected,
+                                onVerseLongPress = { quranSelected = it; quranBars = false },
                                 // Under the index or search the page is hidden from screen readers.
                                 modifier = if (quranPanel != null) Modifier.clearAndSetSemantics {} else Modifier,
                             )
@@ -680,6 +686,14 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                             val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }
+                            quranSelected?.let { verse ->
+                                val study = remember { libraryStudy(app.quran) }
+                                QuranVerseSheet(
+                                    verse, study, quranDisplay.defaultTafsir,
+                                    onVerse = { quranSelected = it },
+                                    onDismiss = { quranSelected = null },
+                                )
+                            }
                             when (quranPanel) {
                                 "index" -> QuranIndexScreen(finder, onOpen = open, onClose = { quranPanel = null })
                                 "search" -> QuranSearchScreen(finder, onOpen = open, onClose = { quranPanel = null })

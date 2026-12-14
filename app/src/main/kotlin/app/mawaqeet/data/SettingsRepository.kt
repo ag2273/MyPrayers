@@ -3,6 +3,7 @@ package app.mawaqeet.data
 import app.mawaqeet.core.PageMode
 import app.mawaqeet.core.PaperColour
 import app.mawaqeet.core.QuranNight
+import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.core.QuranDisplay
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
@@ -131,6 +132,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             it[QURAN_PAGE_MODE].toEnum(PageMode.AUTO),
             it[QURAN_PAPER].toEnum(PaperColour.BEIGE),
             it[QURAN_NIGHT].toEnum(QuranNight.FOLLOW_APP),
+            it[QURAN_TAFSIR] ?: StudyBooks.MUYASSAR.id,
         )
     }.distinctUntilChanged()
 
@@ -144,6 +146,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setQuranNight(night: QuranNight) {
         store.edit { it[QURAN_NIGHT] = night.name }
+    }
+
+    suspend fun setQuranDefaultTafsir(book: Int) {
+        store.edit { it[QURAN_TAFSIR] = book }
     }
 
     /** The Misbaha (1.5): whether the beads click as they land. On by default; the phone's silent mode mutes it anyway. */
@@ -661,6 +667,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val QURAN_PAGE_MODE = stringPreferencesKey("quran_page_mode")
         private val QURAN_PAPER = stringPreferencesKey("quran_paper")
         private val QURAN_NIGHT = stringPreferencesKey("quran_night")
+        private val QURAN_TAFSIR = intPreferencesKey("quran_default_tafsir")
         private val HIGH_LATITUDE_RULE = stringPreferencesKey("high_latitude_rule")
         private val DIGITS = stringPreferencesKey("digit_style")
         private val THEME_MODE = stringPreferencesKey("theme_mode")

@@ -103,6 +103,45 @@ class QuranLibraryTest {
     }
 
     @Test
+    fun afterTheDownloadMuyassarExplainsEveryVerseOffline() {
+        library.downloadMushaf()
+        site.online = false
+        val entry = assertNotNull(library.study(StudyBooks.MUYASSAR, VerseKey(114, 6)))
+        assertEquals("tafsir of 114:6", entry.text)
+        assertEquals(6..6, entry.verses)
+        assertEquals(1, site.bookCalls)
+    }
+
+    @Test
+    fun versesExplainedTogetherNameEveryVerseTheyCover() {
+        library.ensureBook(StudyBooks.MUYASSAR)
+        for (ayah in 3..5) {
+            val entry = assertNotNull(library.study(StudyBooks.MUYASSAR, VerseKey(2, ayah)))
+            assertEquals(3..5, entry.verses)
+            assertTrue(entry.grouped)
+        }
+        assertEquals(2..2, assertNotNull(library.study(StudyBooks.MUYASSAR, VerseKey(2, 2))).verses)
+        assertEquals(6..6, assertNotNull(library.study(StudyBooks.MUYASSAR, VerseKey(2, 6))).verses)
+    }
+
+    @Test
+    fun studyTextKeepsItsLineBreaks() {
+        library.ensureBook(StudyBooks.MUYASSAR)
+        assertEquals("first line\nsecond line \\ end", assertNotNull(library.study(StudyBooks.MUYASSAR, VerseKey(1, 2))).text)
+    }
+
+    @Test
+    fun withoutTheBookThereIsNoStudyAndDeletingTheMushafRemovesIt() {
+        assertEquals(null, library.study(StudyBooks.MUYASSAR, VerseKey(1, 1)))
+        library.downloadMushaf()
+        assertTrue(library.hasBook(StudyBooks.MUYASSAR))
+        assertEquals(REAL_TEXT.getValue(11).first, library.verseText(VerseKey(2, 4)))
+        library.deleteMushaf()
+        assertEquals(false, library.hasBook(StudyBooks.MUYASSAR))
+        assertEquals(null, library.study(StudyBooks.MUYASSAR, VerseKey(1, 1)))
+    }
+
+    @Test
     fun theIndexOpensEachSurahJuzAndQuarterOnItsPage() {
         library.ensureLayout()
         assertEquals(1, library.surahPage(1))
@@ -341,6 +380,23 @@ class FakeQuranSite : QuranRemote {
     var textCalls = 0
 
     /** Every verse as made-up words, except Al-Baqarah 3 and 4, with their real text to search. */
+    var bookCalls = 0
+
+    /** A made-up tafsir: one line per verse, except Al-Baqarah 3 to 5 explained together and a two-line entry at 1:2. */
+    override fun studyBook(book: Int, sink: (StudyRecord) -> Unit) {
+        bookCalls++
+        if (!online) throw IOException("offline")
+        for (id in 1..QuranIndex.VERSES) {
+            val verse = QuranIndex.verseOf(id)
+            val text = when {
+                verse.surah == 2 && verse.ayah in 3..5 -> "tafsir of 2:3-5"
+                verse == VerseKey(1, 2) -> "first line\nsecond\tline \\ end"
+                else -> "tafsir of $verse"
+            }
+            sink(StudyRecord(verse, text))
+        }
+    }
+
     override fun quranText(sink: (TextRecord) -> Unit) {
         textCalls++
         if (!online) throw IOException("offline")

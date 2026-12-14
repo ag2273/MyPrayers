@@ -81,6 +81,16 @@ object Credits {
             "KFGQPC licence: free to use and share unmodified",
             "https://qurancomplex.gov.sa/", R.string.about_use_hafs,
         ),
+        // Downloaded on the phone, never bundled: the Madinah Mushaf's pages, layout and text.
+        Credit(
+            "Quran Foundation", CreditKind.DATASET, "Quran Foundation API terms",
+            "https://quran.foundation/", R.string.about_use_quran_foundation,
+        ),
+        // Free to use in apps; the dumps are versioned and corrected over time (al-Muyassar: 2026-08-10).
+        Credit(
+            "Quranpedia (الموسوعة القرآنية)", CreditKind.DATASET, "Free to use in apps",
+            "https://quranpedia.net/", R.string.about_use_quranpedia,
+        ),
     )
 
     /** The credits of [kind], in list order. The adhan recordings are deliberately not credited, so there is no kind for them. */

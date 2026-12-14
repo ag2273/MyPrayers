@@ -38,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -49,6 +51,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -117,9 +120,15 @@ fun QuranScreen(
     onTap: () -> Unit = {},
     pageMode: PageMode = PageMode.AUTO,
     jump: QuranJump? = null,
+    /** The verse a long press chose; it is marked while its sheet is open. */
+    selected: app.mawaqeet.core.VerseKey? = null,
+    onVerseLongPress: (app.mawaqeet.core.VerseKey) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    CompositionLocalProvider(LocalMarkedVerse provides jump?.verse) {
+    val tap by rememberUpdatedState(onTap)
+    val longPress by rememberUpdatedState(onVerseLongPress)
+    val handlers = remember { VerseHandlers({ tap() }, { longPress(it) }) }
+    CompositionLocalProvider(LocalMarkedVerse provides (selected ?: jump?.verse), LocalVerseHandlers provides handlers) {
     BoxWithConstraints(modifier.fillMaxSize().background(paper.paper)) {
         val facing = pageMode.facingPages(wide = maxWidth > maxHeight)
         // A new pager when the layout changes (turning the phone), opening where the reader is now.
@@ -164,7 +173,12 @@ fun QuranScreen(
     }
 }
 
-/** The verse the reader came to from the index or search: its words are marked on its page. */
+/** What a tap and a long press on a verse's words do. */
+private class VerseHandlers(val onTap: () -> Unit, val onLongPress: (app.mawaqeet.core.VerseKey) -> Unit)
+
+private val LocalVerseHandlers = androidx.compose.runtime.staticCompositionLocalOf<VerseHandlers?> { null }
+
+/** The verse the reader came to from the index or search, or chose by a long press: its words are marked on its page. */
 private val LocalMarkedVerse = androidx.compose.runtime.compositionLocalOf<app.mawaqeet.core.VerseKey?> { null }
 
 /** The widest a Mushaf Page gets, width over height, before it would look stretched. */
@@ -269,7 +283,22 @@ fun MushafPageView(page: MushafPage, font: FontFamily, paper: PagePaper, modifie
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
     val surahName = stringResource(R.string.quran_surah_title, QuranIndex.surahName(firstVerse.surah, arabic))
     val description = stringResource(R.string.quran_page_description, f.number(page.number), surahName)
-    BoxWithConstraints(modifier.fillMaxSize().background(paper.paper).semantics { contentDescription = description }) {
+    // Screen readers reach each verse's sheet through an action, as a long press does by touch.
+    val handlers = LocalVerseHandlers.current
+    val actionLabel = stringResource(R.string.quran_verse_action)
+    val actions = remember(page, handlers, actionLabel, arabic) {
+        if (handlers == null) emptyList() else page.verses.map { v ->
+            androidx.compose.ui.semantics.CustomAccessibilityAction(
+                actionLabel.format(f.number(v.ayah), QuranIndex.surahName(v.surah, arabic)),
+            ) { handlers.onLongPress(v); true }
+        }
+    }
+    BoxWithConstraints(
+        modifier.fillMaxSize().background(paper.paper).semantics {
+            contentDescription = description
+            if (actions.isNotEmpty()) customActions = actions
+        },
+    ) {
         // The margins grow with the page, as a printed page's do: a phone page is the measure.
         val m = minOf(maxWidth / 393.dp, maxHeight / 760.dp).coerceIn(0.8f, 2.2f)
         val sidePad = (maxWidth * 0.045f).coerceAtLeast(10.dp)
@@ -331,6 +360,7 @@ private fun PageLines(page: MushafPage, font: FontFamily, paper: PagePaper) {
             verticalArrangement = if (fullPage) Arrangement.SpaceBetween else Arrangement.Center,
         ) {
             val marked = LocalMarkedVerse.current
+            val handlers = LocalVerseHandlers.current
             page.lines.forEach { line ->
                 Box(Modifier.fillMaxWidth().height(lineHeight), contentAlignment = Alignment.Center) {
                     when (line) {
@@ -341,7 +371,11 @@ private fun PageLines(page: MushafPage, font: FontFamily, paper: PagePaper) {
                         ) {
                             line.words.forEach { w ->
                                 val mark = if (w.verse == marked) Modifier.background(paper.rule.copy(alpha = 0.3f), RoundedCornerShape(4.dp)) else Modifier
-                                Text(w.glyph, fontFamily = font, fontSize = fontSize, color = paper.ink, softWrap = false, maxLines = 1, modifier = mark)
+                                // A long press on any word of a verse opens that verse's sheet; a tap still shows the bars.
+                                val press = if (handlers == null) Modifier else Modifier.pointerInput(w.verse) {
+                                    detectTapGestures(onTap = { handlers.onTap() }, onLongPress = { handlers.onLongPress(w.verse) })
+                                }
+                                Text(w.glyph, fontFamily = font, fontSize = fontSize, color = paper.ink, softWrap = false, maxLines = 1, modifier = mark.then(press))
                             }
                         }
                         is PageLine.SurahTitle -> SurahTitleBand(line.surah, paper, lineHeight)

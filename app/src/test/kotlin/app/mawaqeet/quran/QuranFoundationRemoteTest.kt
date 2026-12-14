@@ -2,6 +2,8 @@ package app.mawaqeet.quran
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.mawaqeet.core.MushafRecord
+import app.mawaqeet.core.StudyRecord
+import app.mawaqeet.core.VerseKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -57,5 +59,24 @@ class QuranFoundationRemoteTest {
         val records = mutableListOf<MushafRecord>()
         QuranFoundationRemote.readMushafSnapshot(json.byteInputStream(), records::add)
         assertEquals(listOf(MushafRecord.Page(604, mapOf(112 to 1..4, 113 to 1..5, 114 to 1..6))), records)
+    }
+
+    @Test
+    fun `reads a Quranpedia book dump, joining parts and skipping empty or unknown verses`() {
+        val json = """
+            {"license":{"version":"x"},"book":{"id":2012},"schema":"/v1/ayah",
+             "ayahs":[
+              {"surah":1,"ayah":1,"content":[{"text":" one ","part":"1","page":1,"ayahs":"1"}]},
+              {"surah":2,"ayah":3,"content":[{"text":"first"},{"text":"second","extra":{"a":1}}]},
+              {"surah":2,"ayah":4,"content":[]},
+              {"surah":115,"ayah":1,"content":[{"text":"nowhere"}]}
+             ]}
+        """.trimIndent()
+        val records = mutableListOf<StudyRecord>()
+        QuranFoundationRemote.readStudyDump(json.byteInputStream(), records::add)
+        assertEquals(
+            listOf(StudyRecord(VerseKey(1, 1), "one"), StudyRecord(VerseKey(2, 3), "first\n\nsecond")),
+            records,
+        )
     }
 }
