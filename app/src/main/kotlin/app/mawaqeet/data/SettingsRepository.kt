@@ -1,5 +1,9 @@
 package app.mawaqeet.data
 
+import app.mawaqeet.core.PageMode
+import app.mawaqeet.core.PaperColour
+import app.mawaqeet.core.QuranNight
+import app.mawaqeet.core.QuranDisplay
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -114,7 +118,6 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[TASBEEH_HAND] = hand.name }
     }
 
-    /** The Misbaha (1.5): whether the beads click as they land. On by default; the phone's silent mode mutes it anyway. */
     /** The Mushaf Page the reader last stayed on (the Last Read Page); page 1 before any reading. */
     val lastReadPage: Flow<Int> = store.data.map { it[LAST_READ_PAGE] ?: 1 }.distinctUntilChanged()
 
@@ -122,6 +125,28 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[LAST_READ_PAGE] = page }
     }
 
+    /** How Mushaf Pages look: one or two at a time, the paper, and the Quran's own night mode. */
+    val quranDisplay: Flow<QuranDisplay> = store.data.map {
+        QuranDisplay(
+            it[QURAN_PAGE_MODE].toEnum(PageMode.AUTO),
+            it[QURAN_PAPER].toEnum(PaperColour.BEIGE),
+            it[QURAN_NIGHT].toEnum(QuranNight.FOLLOW_APP),
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setQuranPageMode(mode: PageMode) {
+        store.edit { it[QURAN_PAGE_MODE] = mode.name }
+    }
+
+    suspend fun setQuranPaper(paper: PaperColour) {
+        store.edit { it[QURAN_PAPER] = paper.name }
+    }
+
+    suspend fun setQuranNight(night: QuranNight) {
+        store.edit { it[QURAN_NIGHT] = night.name }
+    }
+
+    /** The Misbaha (1.5): whether the beads click as they land. On by default; the phone's silent mode mutes it anyway. */
     val tasbeehSound: Flow<Boolean> = store.data.map { it[TASBEEH_SOUND] ?: true }.distinctUntilChanged()
 
     suspend fun setTasbeehSound(on: Boolean) {
@@ -633,6 +658,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val ASR = stringPreferencesKey("asr_convention")
         private val HIJRI_OFFSET = intPreferencesKey("hijri_offset_days")
         private val LAST_READ_PAGE = intPreferencesKey("quran_last_read_page")
+        private val QURAN_PAGE_MODE = stringPreferencesKey("quran_page_mode")
+        private val QURAN_PAPER = stringPreferencesKey("quran_paper")
+        private val QURAN_NIGHT = stringPreferencesKey("quran_night")
         private val HIGH_LATITUDE_RULE = stringPreferencesKey("high_latitude_rule")
         private val DIGITS = stringPreferencesKey("digit_style")
         private val THEME_MODE = stringPreferencesKey("theme_mode")

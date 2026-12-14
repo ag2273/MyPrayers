@@ -1,0 +1,60 @@
+package app.mawaqeet.core
+
+/** How Mushaf Pages look, as the reader chose in Settings → القرآن. */
+data class QuranDisplay(
+    val pageMode: PageMode = PageMode.AUTO,
+    val paper: PaperColour = PaperColour.BEIGE,
+    val night: QuranNight = QuranNight.FOLLOW_APP,
+)
+
+/** How many Mushaf Pages the reader shows at once (Settings → القرآن → عرض الصفحات). */
+enum class PageMode {
+    /** One page upright, two facing pages when the screen is wider than tall. */
+    AUTO,
+
+    /** Always one page; on a wide screen it fills the width and scrolls. */
+    ONE,
+
+    /** Two facing pages whenever the screen is wider than tall; upright it stays one page. */
+    TWO;
+
+    /** Whether a screen [wide] (wider than tall) shows two facing pages. */
+    fun facingPages(wide: Boolean): Boolean = wide && this != ONE
+}
+
+/** The paper of a light Mushaf Page. A night page has its own dark paper. */
+enum class PaperColour { BEIGE, WHITE }
+
+/** Whether Mushaf Pages are light or night, apart from the app's own theme (Settings → «الوضع الليلي للمصحف»). */
+enum class QuranNight {
+    FOLLOW_APP,
+    ALWAYS_LIGHT,
+    ALWAYS_NIGHT;
+
+    /** Whether pages are night pages while the app itself is [appDark]. */
+    fun night(appDark: Boolean): Boolean = when (this) {
+        FOLLOW_APP -> appDark
+        ALWAYS_LIGHT -> false
+        ALWAYS_NIGHT -> true
+    }
+}
+
+/**
+ * Two facing pages as printed: an odd page on the right and the next even page on the left. Spread 1 is pages 1 and
+ * 2, spread 302 pages 603 and 604.
+ */
+object Spreads {
+    const val COUNT = QuranIndex.PAGES / 2
+
+    /** The spread that holds [page]. */
+    fun of(page: Int): Int {
+        require(page in 1..QuranIndex.PAGES) { "No page $page" }
+        return (page + 1) / 2
+    }
+
+    /** The right and left pages of [spread]. */
+    fun pages(spread: Int): Pair<Int, Int> {
+        require(spread in 1..COUNT) { "No spread $spread" }
+        return 2 * spread - 1 to 2 * spread
+    }
+}

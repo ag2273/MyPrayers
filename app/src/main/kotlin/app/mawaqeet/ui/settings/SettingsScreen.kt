@@ -78,6 +78,8 @@ import app.mawaqeet.ui.adhkar.megabytes
 import app.mawaqeet.ui.adhkar.rememberAdhkarAudio
 import app.mawaqeet.ui.quran.QuranDownloadsPage
 import app.mawaqeet.ui.quran.rememberQuranDownloads
+import app.mawaqeet.ui.quran.QuranSettingsPage
+import app.mawaqeet.ui.quran.label
 import app.mawaqeet.about.AboutContent
 import app.mawaqeet.core.AdhanRecording
 import app.mawaqeet.core.AsrConvention
@@ -258,6 +260,7 @@ enum class SettingsPage(@StringRes val title: Int) {
     BACKUP(R.string.backup_title),
     ADHKAR_AUDIO(R.string.adhkar_audio_title),
     CREDITS(R.string.about_sources_title),
+    QURAN(R.string.quran_settings_title),
     QURAN_DOWNLOADS(R.string.quran_downloads_title),
 }
 
@@ -269,6 +272,7 @@ data class SettingsRoute(val page: SettingsPage, val prayer: Prayer? = null) : S
             SettingsPage.CALCULATION_METHOD -> SettingsRoute(SettingsPage.PRAYER_TIMES)
             SettingsPage.PRAYER_ALERT -> SettingsRoute(SettingsPage.ALERTS)
             SettingsPage.CREDITS -> SettingsRoute(SettingsPage.ABOUT)
+            SettingsPage.QURAN_DOWNLOADS -> SettingsRoute(SettingsPage.QURAN)
             else -> null
         }
 }
@@ -318,13 +322,17 @@ fun SettingsHub(
         }
         SectionTitle(stringResource(R.string.quran_section))
         Card {
-            val quran = rememberQuranDownloads()
-            val quranState by quran.state.collectAsState()
+            val application = androidx.compose.ui.platform.LocalContext.current.applicationContext as app.mawaqeet.MawaqeetApplication
+            val display by application.settings.quranDisplay.collectAsState(initial = app.mawaqeet.core.QuranDisplay())
             NavRow(
-                stringResource(R.string.quran_downloads_title),
-                stringResource(R.string.quran_downloads_used_summary, format.megabytes(quranState.onPhone?.bytes ?: 0L)),
-                icon = R.drawable.ic_download,
-            ) { onOpen(SettingsRoute(SettingsPage.QURAN_DOWNLOADS)) }
+                stringResource(R.string.quran_settings_title),
+                resources.getString(
+                    R.string.quran_settings_summary,
+                    resources.getString(display.pageMode.label),
+                    resources.getString(display.paper.label),
+                ),
+                icon = R.drawable.ic_tab_quran,
+            ) { onOpen(SettingsRoute(SettingsPage.QURAN)) }
         }
         SectionTitle(stringResource(R.string.settings_section_app))
         Card {
@@ -483,6 +491,7 @@ fun SettingsPageScreen(
             SettingsPage.CREDITS -> CreditsPage()
             SettingsPage.BACKUP -> BackupPage(lastBackupExport, actions)
             SettingsPage.ADHKAR_AUDIO -> rememberAdhkarAudio()?.let { AdhkarAudioPage(it) }
+            SettingsPage.QURAN -> QuranSettingsPage { onNavigate(SettingsRoute(SettingsPage.QURAN_DOWNLOADS)) }
             SettingsPage.QURAN_DOWNLOADS -> QuranDownloadsPage(rememberQuranDownloads())
         }
     }

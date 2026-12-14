@@ -58,6 +58,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mawaqeet.R
+import app.mawaqeet.core.Spreads
+import app.mawaqeet.core.PageMode
+import androidx.compose.runtime.key
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import app.mawaqeet.core.MushafPage
 import app.mawaqeet.core.PageLine
 import app.mawaqeet.core.PageResult
@@ -107,34 +114,88 @@ fun QuranScreen(
     paper: PagePaper,
     onPageSettled: (Int) -> Unit,
     onTap: () -> Unit = {},
+    pageMode: PageMode = PageMode.AUTO,
     modifier: Modifier = Modifier,
 ) {
-    val pager = rememberPagerState(initialPage = startPage.coerceIn(1, QuranIndex.PAGES) - 1) { QuranIndex.PAGES }
-    val settled by rememberUpdatedState(onPageSettled)
-    LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { settled(it + 1) }
+    BoxWithConstraints(modifier.fillMaxSize().background(paper.paper)) {
+        val facing = pageMode.facingPages(wide = maxWidth > maxHeight)
+        // A new pager when the layout changes (turning the phone), opening where the reader is now.
+        var current by remember { mutableIntStateOf(startPage.coerceIn(1, QuranIndex.PAGES)) }
+        key(facing) {
+            val pager = rememberPagerState(initialPage = (if (facing) Spreads.of(current) else current) - 1) {
+                if (facing) Spreads.COUNT else QuranIndex.PAGES
+            }
+            val settled by rememberUpdatedState(onPageSettled)
+            LaunchedEffect(pager) {
+                snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { index ->
+                    val page = if (facing) Spreads.pages(index + 1).first else index + 1
+                    // On a spread the reader may be on either page; keep the one they came from when it is there.
+                    if (!facing || Spreads.of(current) != index + 1) current = page
+                    settled(current)
+                }
+            }
+            // The Mushaf always reads right to left, whatever the interface language.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                HorizontalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize(), key = { it }) { index ->
+                    if (facing) {
+                        val (right, left) = Spreads.pages(index + 1)
+                        FacingPages(right, left, source, fonts, paper, onTap)
+                    } else {
+                        SinglePage(index + 1, source, fonts, paper, onTap)
+                    }
+                }
+            }
+        }
     }
-    // The Mushaf always reads right to left, whatever the interface language.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        HorizontalPager(
-            state = pager,
-            beyondViewportPageCount = 1,
-            modifier = modifier.fillMaxSize().background(paper.paper),
-            key = { it },
-        ) { index ->
-            PageSlot(index + 1, source, fonts, paper, onTap)
+}
+
+/** The widest a Mushaf Page gets, width over height, before it would look stretched. */
+private const val PAGE_ASPECT = 0.7f
+
+/** One page: it fills the screen upright; on a wide screen it fills the width at the page's shape and scrolls. */
+@Composable
+private fun SinglePage(number: Int, source: PageSource, fonts: FontFiles, paper: PagePaper, onTap: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth / maxHeight > PAGE_ASPECT) {
+            val pageHeight = maxWidth / PAGE_ASPECT
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                PageSlot(number, source, fonts, paper, onTap, Modifier.fillMaxWidth().height(pageHeight))
+            }
+        } else {
+            PageSlot(number, source, fonts, paper, onTap, Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** Two facing pages meeting at the spine: the odd page on the right, the even page on the left. */
+@Composable
+private fun FacingPages(right: Int, left: Int, source: PageSource, fonts: FontFiles, paper: PagePaper, onTap: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val pageWidth = minOf(maxWidth / 2, maxHeight * PAGE_ASPECT)
+        // The Row runs right to left, so the first page is the right-hand one.
+        Row(Modifier.fillMaxHeight(), horizontalArrangement = Arrangement.Center) {
+            PageSlot(right, source, fonts, paper, onTap, Modifier.width(pageWidth).fillMaxHeight())
+            Box(Modifier.width(1.dp).fillMaxHeight().background(paper.rule.copy(alpha = 0.5f)))
+            PageSlot(left, source, fonts, paper, onTap, Modifier.width(pageWidth).fillMaxHeight())
         }
     }
 }
 
 @Composable
-private fun PageSlot(number: Int, source: PageSource, fonts: FontFiles, paper: PagePaper, onTap: () -> Unit) {
+private fun PageSlot(
+    number: Int,
+    source: PageSource,
+    fonts: FontFiles,
+    paper: PagePaper,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxSize(),
+) {
     var attempt by remember { mutableIntStateOf(0) }
     val result by produceState<PageResult?>(null, number, attempt) {
         value = withContext(Dispatchers.IO) { source.load(number) }
     }
     val tap = Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap)
-    Box(Modifier.fillMaxSize().background(paper.paper).then(tap)) {
+    Box(modifier.background(paper.paper).then(tap)) {
         when (val r = result) {
             null -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = paper.rule)
@@ -191,21 +252,22 @@ fun MushafPageView(page: MushafPage, font: FontFamily, paper: PagePaper, modifie
     val surahName = stringResource(R.string.quran_surah_title, QuranIndex.surahName(firstVerse.surah, arabic))
     val description = stringResource(R.string.quran_page_description, f.number(page.number), surahName)
     BoxWithConstraints(modifier.fillMaxSize().background(paper.paper).semantics { contentDescription = description }) {
-        val small = maxHeight < 560.dp
+        // The margins grow with the page, as a printed page's do: a phone page is the measure.
+        val m = minOf(maxWidth / 393.dp, maxHeight / 760.dp).coerceIn(0.8f, 2.2f)
         val sidePad = (maxWidth * 0.045f).coerceAtLeast(10.dp)
-        val top = if (small) 30.dp else 40.dp
-        val bottom = if (small) 32.dp else 42.dp
+        val top = 40.dp * m
+        val bottom = 42.dp * m
         // Top: the surah cartouche (right) and the juz with the hizb quarter (left).
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = sidePad + 2.dp).padding(top = if (small) 6.dp else 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = sidePad + 2.dp).padding(top = 9.dp * m),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cartouche(surahName, paper, small)
+            Cartouche(surahName, paper, m)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(juzNames[place.juz - 1], color = paper.ink, fontFamily = NotoKufiArabic, fontWeight = FontWeight.SemiBold, fontSize = if (small) 10.sp else 12.sp)
-                QuarterPie(place.quarter, paper.rule, if (small) 14.dp else 18.dp)
-                Text(stringResource(R.string.quran_hizb, f.number(place.hizb)), color = paper.margin, fontSize = if (small) 10.sp else 12.sp)
+                Text(juzNames[place.juz - 1], color = paper.ink, fontFamily = NotoKufiArabic, fontWeight = FontWeight.SemiBold, fontSize = 12.sp * m)
+                QuarterPie(place.quarter, paper.rule, 18.dp * m)
+                Text(stringResource(R.string.quran_hizb, f.number(place.hizb)), color = paper.margin, fontSize = 12.sp * m)
             }
         }
         // The frame and the lines.
@@ -221,8 +283,8 @@ fun MushafPageView(page: MushafPage, font: FontFamily, paper: PagePaper, modifie
             PageLines(page, font, paper)
         }
         // Foot: the page number in a medallion.
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (small) 3.dp else 5.dp)) {
-            Medallion(f.number(page.number), paper, if (small) 22.dp else 30.dp)
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp * m)) {
+            Medallion(f.number(page.number), paper, 30.dp * m)
         }
     }
 }
@@ -299,15 +361,15 @@ private fun SurahTitleBand(surah: Int, paper: PagePaper, lineHeight: Dp) {
 }
 
 @Composable
-private fun Cartouche(text: String, paper: PagePaper, small: Boolean) {
+private fun Cartouche(text: String, paper: PagePaper, m: Float) {
     Box(
         Modifier
             .border(1.5.dp, paper.rule, RoundedCornerShape(50))
             .padding(2.dp)
             .border(1.dp, paper.rule, RoundedCornerShape(50))
-            .padding(horizontal = if (small) 10.dp else 14.dp, vertical = 1.dp),
+            .padding(horizontal = 14.dp * m, vertical = 1.dp),
     ) {
-        Text(text, color = paper.ink, fontFamily = NotoKufiArabic, fontWeight = FontWeight.SemiBold, fontSize = if (small) 10.sp else 12.sp, maxLines = 1)
+        Text(text, color = paper.ink, fontFamily = NotoKufiArabic, fontWeight = FontWeight.SemiBold, fontSize = 12.sp * m, maxLines = 1)
     }
 }
 
@@ -336,7 +398,7 @@ private fun Medallion(text: String, paper: PagePaper, size: Dp) {
             .background(paper.paper, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = paper.ink, fontFamily = NotoKufiArabic, fontWeight = FontWeight.SemiBold, fontSize = if (size < 28.dp) 9.sp else 11.sp)
+        Text(text, color = paper.ink, fontFamily = NotoKufiArabic, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.37f).sp)
     }
 }
 

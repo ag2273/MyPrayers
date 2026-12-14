@@ -840,6 +840,23 @@
     <string name="adhkar_audio_protected">التسجيلات محفوظة مشفّرة على هاتفك، ولا تعمل إلا في مواقيت.</string>
     <!-- Quran reader (#116) -->
     <string name="tab_quran">القرآن</string>
+    <string name="quran_settings_title">القرآن</string>
+    <string name="quran_settings_summary">%1$s · %2$s</string>
+    <string name="quran_page_mode">عرض الصفحات</string>
+    <string name="quran_page_mode_auto">تلقائي</string>
+    <string name="quran_page_mode_auto_summary">صفحة واحدة بالطول، وصفحتان بالعرض</string>
+    <string name="quran_page_mode_one">صفحة واحدة دائمًا</string>
+    <string name="quran_page_mode_two">صفحتان دائمًا بالعرض</string>
+    <string name="quran_night">الوضع الليلي للمصحف</string>
+    <string name="quran_night_follow">مثل التطبيق</string>
+    <string name="quran_night_light">فاتح دائمًا</string>
+    <string name="quran_night_night">ليلي دائمًا</string>
+    <string name="quran_night_summary">يمكنك قراءة المصحف بالوضع الليلي والتطبيق بالوضع الفاتح، أو العكس.</string>
+    <string name="quran_paper">لون الورق</string>
+    <string name="quran_paper_beige">بيج (افتراضي)</string>
+    <string name="quran_paper_white">أبيض</string>
+    <string name="quran_paper_summary">لون الورق في الوضع الفاتح، وللوضع الليلي لون غامق ثابت.</string>
+    <string name="quran_reading_group">القراءة</string>
     <string name="quran_section">القرآن الكريم</string>
     <string name="quran_downloads_title">تنزيلات القرآن</string>
     <string name="quran_downloads_used_summary">%1$s ميجابايت مستخدمة</string>

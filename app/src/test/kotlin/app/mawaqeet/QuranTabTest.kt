@@ -87,16 +87,18 @@ class QuranTabTest {
 
     @Test
     @Config(qualifiers = "ar")
-    fun `a tap on the page hides the tab bar and another tap brings it back`() {
+    fun `the page fills the screen, a tap shows the tab bar and another tap hides it`() {
         useSite(SyntheticMushaf())
         openQuranTab()
         waitForPage("الفاتحة")
+        val tabBar = hasText("القرآن") and hasClickAction()
+        compose.waitUntil(3_000) { compose.onAllNodes(tabBar).fetchSemanticsNodes().isEmpty() }
 
         compose.onNode(hasContentDescription("الفاتحة", substring = true)).performClick()
-        compose.waitUntil(3_000) { compose.onAllNodes(hasText("القرآن") and hasClickAction()).fetchSemanticsNodes().isEmpty() }
+        compose.onNode(tabBar).assertIsDisplayed()
 
         compose.onNode(hasContentDescription("الفاتحة", substring = true)).performClick()
-        compose.onNode(hasText("القرآن") and hasClickAction()).assertIsDisplayed()
+        compose.waitUntil(3_000) { compose.onAllNodes(tabBar).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

@@ -776,6 +776,23 @@
     <string name="adhkar_audio_protected">The recordings are kept encrypted on your phone and play only in Mawaqeet.</string>
     <!-- Quran reader (#116) -->
     <string name="tab_quran">Quran</string>
+    <string name="quran_settings_title">Quran</string>
+    <string name="quran_settings_summary">%1$s · %2$s</string>
+    <string name="quran_page_mode">Pages</string>
+    <string name="quran_page_mode_auto">Automatic</string>
+    <string name="quran_page_mode_auto_summary">One page upright, two pages sideways</string>
+    <string name="quran_page_mode_one">Always one page</string>
+    <string name="quran_page_mode_two">Always two pages sideways</string>
+    <string name="quran_night">Quran night mode</string>
+    <string name="quran_night_follow">Like the app</string>
+    <string name="quran_night_light">Always light</string>
+    <string name="quran_night_night">Always night</string>
+    <string name="quran_night_summary">You can read the Mushaf at night while the app stays light, or the other way round.</string>
+    <string name="quran_paper">Paper colour</string>
+    <string name="quran_paper_beige">Beige (default)</string>
+    <string name="quran_paper_white">White</string>
+    <string name="quran_paper_summary">The paper in light mode. Night pages have a fixed dark paper.</string>
+    <string name="quran_reading_group">Reading</string>
     <string name="quran_section">The Holy Quran</string>
     <string name="quran_downloads_title">Quran downloads</string>
     <string name="quran_downloads_used_summary">%1$s MB used</string>
