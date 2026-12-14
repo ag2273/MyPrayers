@@ -1,0 +1,218 @@
+package app.mawaqeet.core
+
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class QuranLibraryTest {
+    private val site = FakeQuranSite()
+    private val files = InMemoryQuranFiles()
+    private val library = QuranLibrary(site, files)
+
+    private fun ready(page: Int): ReadyPage = assertIs<PageResult.Ready>(library.page(page)).ready
+
+    @Test
+    fun firstPageIsAlFatihaWithItsTitleAbove() {
+        val page = ready(1).page
+        assertEquals((1..7).map { VerseKey(1, it) }, page.verses)
+        assertEquals(PageLine.SurahTitle(1, 1), page.lines.first())
+        // Al-Fatiha's bismillah is its first verse, so there is no separate bismillah line.
+        assertTrue(page.lines.none { it is PageLine.Bismillah })
+        assertEquals(8, page.lines.size)
+    }
+
+    @Test
+    fun secondPageStartsAlBaqarahWithTitleAndBismillah() {
+        val page = ready(2).page
+        assertEquals(VerseKey(2, 1), page.verses.first())
+        assertEquals(PageLine.SurahTitle(1, 2), page.lines[0])
+        assertEquals(PageLine.Bismillah(2), page.lines[1])
+        assertIs<PageLine.Words>(page.lines[2])
+    }
+
+    @Test
+    fun aFullPageHasFifteenLinesOfWords() {
+        val page = ready(3).page
+        assertEquals(15, page.lines.size)
+        assertTrue(page.lines.all { it is PageLine.Words })
+        assertEquals(VerseKey(2, 6), page.verses.first())
+        assertEquals(VerseKey(2, 16), page.verses.last())
+    }
+
+    @Test
+    fun theLastPageHoldsTheLastThreeSurahs() {
+        val page = ready(604).page
+        assertEquals(VerseKey(112, 1), page.verses.first())
+        assertEquals(VerseKey(114, 6), page.verses.last())
+        assertEquals(listOf(112, 113, 114), page.lines.filterIsInstance<PageLine.SurahTitle>().map { it.surah })
+        assertEquals(3, page.lines.count { it is PageLine.Bismillah })
+    }
+
+    @Test
+    fun aTitleOnTheLastLineLeavesTheBismillahToTheNextPage() {
+        // An-Nisa begins on page 77: its title closes page 76 and its bismillah opens page 77.
+        assertEquals(PageLine.SurahTitle(15, 4), ready(76).page.lines.last())
+        assertEquals(PageLine.Bismillah(1), ready(77).page.lines.first())
+    }
+
+    @Test
+    fun atTawbahHasATitleButNoBismillah() {
+        val page = ready(187).page
+        assertEquals(PageLine.SurahTitle(1, 9), page.lines.first())
+        assertTrue(page.lines.none { it is PageLine.Bismillah })
+    }
+
+    @Test
+    fun verseEndOrnamentsAreMarked() {
+        val words = ready(1).page.lines.filterIsInstance<PageLine.Words>().flatMap { it.words }
+        assertEquals(7, words.count { it.isVerseEnd })
+        assertTrue(words.last().isVerseEnd)
+    }
+
+    @Test
+    fun knowsWhichPageHoldsAVerse() {
+        library.ensureLayout()
+        assertEquals(1, library.pageOf(VerseKey(1, 7)))
+        assertEquals(2, library.pageOf(VerseKey(2, 1)))
+        assertEquals(42, library.pageOf(VerseKey(2, 255)))
+        assertEquals(604, library.pageOf(VerseKey(114, 6)))
+        assertEquals((6..16).map { VerseKey(2, it) }, library.versesOn(3))
+    }
+
+    @Test
+    fun beforeTheLayoutNothingIsKnown() {
+        assertFalse(library.hasLayout)
+        assertNull(library.pageOf(VerseKey(2, 255)))
+    }
+
+    @Test
+    fun theLayoutComesOnceAndEachFontWhenItsPageOpens() {
+        ready(3)
+        ready(3)
+        ready(4)
+        assertEquals(1, site.layoutCalls)
+        assertEquals(listOf(3, 4), site.fontCalls)
+        assertContentEquals(site.fontOf(3), files.read(ready(3).fontFile))
+    }
+
+    @Test
+    fun aPageSeenOnceOpensOffline() {
+        ready(50)
+        site.online = false
+        assertTrue(library.isOnPhone(50))
+        assertIs<PageResult.Ready>(library.page(50))
+    }
+
+    @Test
+    fun anUnseenPageOfflineIsUnavailable() {
+        ready(50)
+        site.online = false
+        assertFalse(library.isOnPhone(51))
+        assertEquals(PageResult.Unavailable, library.page(51))
+    }
+
+    @Test
+    fun withoutInternetBeforeAnyLayoutEveryPageIsUnavailable() {
+        site.online = false
+        assertEquals(PageResult.Unavailable, library.page(1))
+        assertFalse(library.hasLayout)
+    }
+
+    @Test
+    fun anInterruptedLayoutDownloadLeavesNothingHalfDone() {
+        site.failAfterRecords = 500
+        assertEquals(PageResult.Unavailable, library.page(1))
+        assertFalse(library.hasLayout)
+        site.failAfterRecords = null
+        assertIs<PageResult.Ready>(library.page(1))
+        assertTrue(library.hasLayout)
+    }
+
+    @Test
+    fun verseIdsFollowTheCanonicalNumbering() {
+        assertEquals(1, QuranIndex.verseId(VerseKey(1, 1)))
+        assertEquals(8, QuranIndex.verseId(VerseKey(2, 1)))
+        assertEquals(6236, QuranIndex.verseId(VerseKey(114, 6)))
+        assertEquals(VerseKey(2, 255), QuranIndex.verseOf(QuranIndex.verseId(VerseKey(2, 255))))
+        assertEquals(QuranIndex.VERSES, (1..QuranIndex.SURAHS).sumOf { QuranIndex.versesIn(it) })
+        assertNull(VerseKey.parse("2:287"))
+        assertEquals(VerseKey(36, 1), VerseKey.parse(" 36:1 "))
+    }
+}
+
+/**
+ * Quran Foundation as the tests see it: the real page-to-verse map of the Madinah Mushaf, the real line layout of a few
+ * pages (`quran/mushaf-v2-lines.tsv`: page, line, verse id, kind; glyphs are made up), and one word per verse on the
+ * remaining pages. No network.
+ */
+class FakeQuranSite : QuranRemote {
+    var online = true
+    var failAfterRecords: Int? = null
+    var layoutCalls = 0
+    val fontCalls = mutableListOf<Int>()
+
+    private val pages: Map<Int, Map<Int, IntRange>> = resource("quran/mushaf-v2-pages.tsv").lines().filter { it.isNotBlank() }.associate { row ->
+        val (page, list) = row.split('\t')
+        page.toInt() to list.split(',').associate { part ->
+            val (s, r) = part.split(':')
+            val (a, b) = r.split('-')
+            s.toInt() to a.toInt()..b.toInt()
+        }
+    }
+
+    private val realLines: Map<Int, List<MushafRecord.Word>> =
+        resource("quran/mushaf-v2-lines.tsv").lines().filter { it.isNotBlank() && !it.startsWith("#") }.mapIndexed { i, row ->
+            val (page, line, verseId, kind) = row.split('\t')
+            MushafRecord.Word(page.toInt(), line.toInt(), i, verseId.toInt(), "g$i", kind)
+        }.groupBy { it.page }
+
+    fun fontOf(page: Int): ByteArray = "font-of-page-$page".toByteArray()
+
+    override fun mushafLayout(sink: (MushafRecord) -> Unit) {
+        layoutCalls++
+        if (!online) throw IOException("offline")
+        var sent = 0
+        fun send(r: MushafRecord) {
+            if (failAfterRecords?.let { sent >= it } == true) throw IOException("connection reset")
+            sent++
+            sink(r)
+        }
+        for ((page, verses) in pages) {
+            send(MushafRecord.Page(page, verses))
+            val words = realLines[page] ?: verses.toSortedMap().flatMap { (s, r) -> r.map { VerseKey(s, it) } }.mapIndexed { i, v ->
+                MushafRecord.Word(page, 1 + i % 15, i, QuranIndex.verseId(v), "v$i", "end")
+            }
+            words.forEach(::send)
+        }
+    }
+
+    override fun pageFont(page: Int): ByteArray {
+        if (!online) throw IOException("offline")
+        fontCalls += page
+        return fontOf(page)
+    }
+
+    private fun resource(name: String): String =
+        checkNotNull(javaClass.classLoader.getResourceAsStream(name)) { "Missing test resource $name" }.readBytes().toString(Charsets.UTF_8)
+}
+
+class InMemoryQuranFiles : QuranFiles {
+    val stored = mutableMapOf<String, ByteArray>()
+
+    override fun read(name: String): ByteArray? = stored[name]
+
+    override fun write(name: String, bytes: ByteArray) {
+        stored[name] = bytes.copyOf()
+    }
+
+    override fun exists(name: String): Boolean = name in stored
+
+    override fun delete(name: String) {
+        stored.remove(name)
+    }
+}
