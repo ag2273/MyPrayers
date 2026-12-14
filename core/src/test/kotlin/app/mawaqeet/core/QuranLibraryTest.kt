@@ -17,6 +17,20 @@ class QuranLibraryTest {
     private fun ready(page: Int): ReadyPage = assertIs<PageResult.Ready>(library.page(page)).ready
 
     @Test
+    fun anArabicPhoneKeepsEveryPageApart() {
+        // Formatting numbers on an Arabic phone writes Arabic digits; the Mushaf's file names must not depend on it.
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+        try {
+            assertEquals((1..7).map { VerseKey(1, it) }, ready(1).page.verses)
+            assertEquals(VerseKey(114, 6), ready(604).page.verses.last())
+            assertTrue(files.stored.keys.all { name -> name.all { it.code < 128 } }, files.stored.keys.toString())
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
+
+    @Test
     fun firstPageIsAlFatihaWithItsTitleAbove() {
         val page = ready(1).page
         assertEquals((1..7).map { VerseKey(1, it) }, page.verses)
@@ -131,6 +145,19 @@ class QuranLibraryTest {
         site.failAfterRecords = null
         assertIs<PageResult.Ready>(library.page(1))
         assertTrue(library.hasLayout)
+    }
+
+    @Test
+    fun knowsTheJuzHizbAndQuarterOfAVerse() {
+        assertEquals(Place(1), QuranIndex.placeOf(VerseKey(1, 1)))
+        assertEquals(Place(2), QuranIndex.placeOf(VerseKey(2, 26)))
+        // Juz 2 begins at 2:142 (سيقول السفهاء).
+        assertEquals(2, QuranIndex.placeOf(VerseKey(2, 142)).juz)
+        assertEquals(1, QuranIndex.placeOf(VerseKey(2, 141)).juz)
+        // Juz 30 begins at An-Naba.
+        assertEquals(30, QuranIndex.placeOf(VerseKey(78, 1)).juz)
+        val last = QuranIndex.placeOf(VerseKey(114, 6))
+        assertEquals(listOf(240, 30, 60, 4), listOf(last.rub, last.juz, last.hizb, last.quarter))
     }
 
     @Test

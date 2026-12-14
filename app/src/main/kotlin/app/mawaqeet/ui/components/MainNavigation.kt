@@ -53,6 +53,7 @@ import app.mawaqeet.ui.theme.NotoKufiArabic
 /** The top-level destinations, in the bottom bar's order (start to end). */
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     TODAY(R.string.tab_today, R.drawable.ic_home),
+    QURAN(R.string.tab_quran, R.drawable.ic_tab_quran),
     LOG(R.string.tab_log, R.drawable.ic_tab_log),
     ADHKAR(R.string.tab_adhkar, R.drawable.ic_tasbeeh),
     SETTINGS(R.string.settings, R.drawable.ic_gear),
@@ -79,12 +80,18 @@ data class TopBar(
  * on another tab returns to Today first, like the system's own apps.
  */
 @Composable
-fun MainScaffold(selected: Tab, onSelect: (Tab) -> Unit, topBar: TopBar? = null, content: @Composable () -> Unit) {
+fun MainScaffold(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    topBar: TopBar? = null,
+    showTabBar: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     BackHandler(enabled = selected != Tab.TODAY) { onSelect(Tab.TODAY) }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = { if (topBar != null) MainTopBar(topBar) },
-        bottomBar = { FloatingTabBar(selected, onSelect) },
+        bottomBar = { if (showTabBar) FloatingTabBar(selected, onSelect) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) { content() }
     }
@@ -92,7 +99,7 @@ fun MainScaffold(selected: Tab, onSelect: (Tab) -> Unit, topBar: TopBar? = null,
 
 private val BarShape = RoundedCornerShape(22.dp)
 
-/** The four tabs on a rounded bar that floats above the gesture area, the selected one on a soft teal pill. */
+/** The five tabs on a rounded bar that floats above the gesture area, the selected one on a soft teal pill. */
 @Composable
 private fun FloatingTabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     val skin = LocalSkin.current

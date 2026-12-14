@@ -1,0 +1,160 @@
+package app.mawaqeet
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.mawaqeet.core.MushafRecord
+import app.mawaqeet.core.QuranIndex
+import app.mawaqeet.core.QuranRemote
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+
+/** The «القرآن» tab (#116): it opens on the Last Read Page, turns pages right to left and remembers where it stopped. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36])
+class QuranTabTest {
+    @get:Rule(order = 0)
+    val permissions = AlertPermissionsRule()
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<MawaqeetApplication>()
+
+    private fun useSite(site: QuranRemote, lastRead: Int = 1) {
+        // The settings store outlives a test in this process, so each test sets where reading stopped.
+        runBlocking { app.settings.setLastReadPage(lastRead) }
+        app.quranRemoteOverride = site
+    }
+
+    private fun openQuranTab() {
+        compose.onNode(hasText("القرآن") and hasClickAction()).performClick()
+    }
+
+    private fun waitForPage(description: String) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasContentDescription(description, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun lastReadPage() = runBlocking { app.settings.lastReadPage.first() }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `the tab opens on page 1 and a swipe to the right turns to the next page and is remembered`() {
+        useSite(SyntheticMushaf())
+        openQuranTab()
+        waitForPage("الفاتحة")
+
+        compose.onRoot().performTouchInput { swipeRight() }
+        waitForPage("البقرة")
+        compose.waitUntil(5_000) { lastReadPage() == 2 }
+
+        compose.onRoot().performTouchInput { swipeLeft() }
+        waitForPage("الفاتحة")
+        compose.waitUntil(5_000) { lastReadPage() == 1 }
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `the tab opens on the Last Read Page`() {
+        useSite(SyntheticMushaf(), lastRead = 50)
+        openQuranTab()
+        // Page 50 of the synthetic Mushaf holds the 56th verse: Al-Baqarah 49.
+        waitForPage("صفحة ٥٠")
+        assertEquals(50, lastReadPage())
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `a tap on the page hides the tab bar and another tap brings it back`() {
+        useSite(SyntheticMushaf())
+        openQuranTab()
+        waitForPage("الفاتحة")
+
+        compose.onNode(hasContentDescription("الفاتحة", substring = true)).performClick()
+        compose.waitUntil(3_000) { compose.onAllNodes(hasText("القرآن") and hasClickAction()).fetchSemanticsNodes().isEmpty() }
+
+        compose.onNode(hasContentDescription("الفاتحة", substring = true)).performClick()
+        compose.onNode(hasText("القرآن") and hasClickAction()).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `with no internet the page says so and tries again on request`() {
+        val site = SyntheticMushaf(online = false)
+        useSite(site)
+        openQuranTab()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("هذه الصفحة غير محمّلة بعد").fetchSemanticsNodes().isNotEmpty() }
+
+        site.online = true
+        // The page beside it is offline too; retry the one on screen.
+        compose.onAllNodes(hasText("إعادة المحاولة") and hasClickAction()).onFirst().performClick()
+        waitForPage("الفاتحة")
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun `in English the page is still a right-to-left Mushaf page`() {
+        useSite(SyntheticMushaf())
+        compose.onNode(hasText("Quran") and hasClickAction()).performClick()
+        waitForPage("Al-Fatihah")
+        compose.onRoot().performTouchInput { swipeRight() }
+        waitForPage("Al-Baqarah")
+    }
+}
+
+/**
+ * A stand-in for Quran Foundation: a made-up Mushaf of 604 pages that holds the first 610 verses, one per page after
+ * the Fatihah, with placeholder words drawn in the app's own Hafs font (no real Mushaf data in the repository).
+ */
+class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
+    private val font: ByteArray by lazy { File("src/main/res/font/kfgqpc_hafs.ttf").readBytes() }
+
+    override fun mushafLayout(sink: (MushafRecord) -> Unit) {
+        if (!online) throw IOException("offline")
+        var position = 0
+        fun word(page: Int, line: Int, verseId: Int, kind: String = "word") =
+            sink(MushafRecord.Word(page, line, ++position, verseId, if (kind == "end") "١" else "كلمة", kind))
+        // Page 1: the title on line 1, then the seven verses of the Fatihah on lines 2 to 8.
+        sink(MushafRecord.Page(1, mapOf(1 to 1..7)))
+        for (v in 1..7) { word(1, v + 1, v); word(1, v + 1, v, "end") }
+        for (page in 2..QuranIndex.PAGES) {
+            position = 0
+            val id = page + 6
+            val verse = QuranIndex.verseOf(id)
+            sink(MushafRecord.Page(page, mapOf(verse.surah to verse.ayah..verse.ayah)))
+            val first = when {
+                verse.ayah != 1 -> 1
+                QuranIndex.hasBismillahLine(verse.surah) -> 3
+                else -> 2
+            }
+            val last = if (page == 2) 8 else 15
+            for (line in first..last) word(page, line, id)
+            word(page, last, id, "end")
+        }
+    }
+
+    override fun pageFont(page: Int): ByteArray {
+        if (!online) throw IOException("offline")
+        return font
+    }
+}

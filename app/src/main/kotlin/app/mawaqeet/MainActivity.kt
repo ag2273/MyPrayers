@@ -57,6 +57,8 @@ import app.mawaqeet.ui.components.MainScaffold
 import app.mawaqeet.ui.components.Tab
 import app.mawaqeet.ui.home.HomeScreen
 import app.mawaqeet.ui.home.ToolsRow
+import app.mawaqeet.ui.quran.PagePaper
+import app.mawaqeet.ui.quran.QuranScreen
 import app.mawaqeet.mosques.NearbyMosques
 import app.mawaqeet.qibla.SensorHeadings
 import app.mawaqeet.ui.qibla.QiblaScreen
@@ -169,6 +171,8 @@ class MainActivity : AppCompatActivity() {
                 val adhkarCatalog by produceState<AdhkarCatalog?>(null) { value = withContext(Dispatchers.IO) { app.adhkarCatalog } }
                 val adhkar = remember(core, adhkarCatalog) { adhkarCatalog?.let { Adhkar(it, core, app.adhkar) } }
                 var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+                // A tap on a Mushaf Page hides the tab bar for reading, and the next tap brings it back.
+                var quranBars by rememberSaveable { mutableStateOf(true) }
                 // The open Settings page, over the tabs (no bottom bar); null shows the tabs.
                 var settingsRoute by rememberSaveable { mutableStateOf<SettingsRoute?>(null) }
                 var showLocation by rememberSaveable { mutableStateOf(false) }
@@ -614,8 +618,27 @@ class MainActivity : AppCompatActivity() {
                         dark = dark,
                         onToggleTheme = { settingsActions.setThemeMode(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) },
                     )
-                    MainScaffold(tab, onSelect = { tab = it }, topBar = topBar) {
+                    MainScaffold(
+                        tab,
+                        onSelect = { tab = it },
+                        topBar = if (tab == Tab.QURAN) null else topBar,
+                        showTabBar = tab != Tab.QURAN || quranBars,
+                    ) {
                     when (tab) {
+                    Tab.QURAN -> {
+                        // The reader opens on the Last Read Page, so it waits for it before laying out the pages.
+                        val startPage by produceState<Int?>(null) { value = settingsStore.lastReadPage.first() }
+                        startPage?.let { start ->
+                            QuranScreen(
+                                source = { app.quran.page(it) },
+                                fonts = { app.quranFiles.file(it) },
+                                startPage = start,
+                                paper = if (dark) PagePaper.Night else PagePaper.Beige,
+                                onPageSettled = { page -> scope.launch { settingsStore.setLastReadPage(page) } },
+                                onTap = { quranBars = !quranBars },
+                            )
+                        }
+                    }
                     Tab.SETTINGS -> {
                     SettingsHub(
                         current,

@@ -11,6 +11,10 @@ import app.mawaqeet.audio.AdhkarAudio
 import app.mawaqeet.audio.HttpFetcher
 import app.mawaqeet.audio.KeystoreDeviceCipher
 import app.mawaqeet.core.AdhkarAudioPack
+import app.mawaqeet.core.QuranLibrary
+import app.mawaqeet.quran.FileQuranFiles
+import app.mawaqeet.quran.QuranFoundationRemote
+import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.AdhkarCatalog
 import app.mawaqeet.core.CityDirectory
 import app.mawaqeet.core.Location
@@ -56,6 +60,16 @@ class MawaqeetApplication : Application() {
             AdhkarAudio(this, assets.open(ADHKAR_AUDIO_ASSET).use(AdhkarAudioPack::read), key, KeystoreDeviceCipher(), HttpFetcher)
         }
     }
+
+    /** The Quran's files on this phone: downloaded content, kept out of backups (it can be downloaded again). */
+    val quranFiles: FileQuranFiles by lazy { FileQuranFiles(java.io.File(noBackupFilesDir, "quran")) }
+
+    /** The Madinah Mushaf on this phone (see [QuranLibrary]), kept in [quranFiles]. */
+    val quran: QuranLibrary by lazy { QuranLibrary(quranRemoteOverride ?: QuranFoundationRemote(), quranFiles) }
+
+    /** Set before first use (tests) to stand in for Quran Foundation. */
+    @Volatile
+    var quranRemoteOverride: QuranRemote? = null
 
     /** Set before first use (tests) to stand in for the real [adhkarAudio]. */
     @Volatile

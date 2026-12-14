@@ -48,6 +48,37 @@ object QuranIndex {
 
     fun versesIn(surah: Int): Int = COUNTS[surah - 1]
 
+    /** The canonical verse id each of the 240 quarters (رُبع الحزب) begins with; 8 quarters make a juz, 4 a hizb. */
+    private val RUB_STARTS = intArrayOf(
+        1, 33, 51, 67, 82, 99, 113, 131, 149, 165, 184, 196, 210, 226, 240, 250,
+        260, 270, 279, 290, 308, 326, 345, 368, 386, 406, 426, 446, 464, 479, 494, 505,
+        517, 529, 551, 567, 581, 593, 607, 628, 641, 656, 670, 681, 696, 710, 720, 736,
+        751, 766, 778, 802, 825, 848, 863, 884, 900, 916, 930, 940, 955, 985, 1001, 1019,
+        1042, 1071, 1096, 1110, 1125, 1143, 1161, 1182, 1201, 1221, 1236, 1254, 1269, 1281, 1295, 1310,
+        1328, 1346, 1357, 1375, 1390, 1417, 1435, 1454, 1479, 1497, 1514, 1534, 1557, 1581, 1603, 1626,
+        1649, 1673, 1697, 1712, 1726, 1742, 1760, 1778, 1803, 1851, 1902, 1931, 1952, 1976, 1991, 2012,
+        2030, 2052, 2079, 2099, 2128, 2157, 2172, 2191, 2215, 2239, 2272, 2309, 2349, 2403, 2431, 2459,
+        2484, 2512, 2534, 2566, 2596, 2614, 2633, 2655, 2674, 2709, 2748, 2792, 2812, 2826, 2844, 2856,
+        2876, 2908, 2933, 2984, 3043, 3113, 3160, 3186, 3215, 3241, 3264, 3281, 3303, 3328, 3341, 3366,
+        3386, 3410, 3440, 3463, 3491, 3514, 3534, 3551, 3564, 3584, 3593, 3616, 3630, 3652, 3675, 3701,
+        3733, 3765, 3810, 3871, 3933, 3991, 4022, 4066, 4090, 4111, 4134, 4154, 4174, 4199, 4227, 4243,
+        4265, 4285, 4299, 4323, 4349, 4382, 4431, 4485, 4511, 4531, 4555, 4578, 4601, 4613, 4626, 4657,
+        4706, 4759, 4810, 4855, 4902, 4980, 5054, 5091, 5105, 5118, 5137, 5157, 5178, 5192, 5218, 5230,
+        5242, 5272, 5324, 5394, 5448, 5495, 5552, 5610, 5673, 5759, 5830, 5885, 5949, 6024, 6091, 6155,
+    )
+
+    /** Where [verse] stands in the divisions of the Quran. */
+    fun placeOf(verse: VerseKey): Place {
+        val id = verseId(verse)
+        var lo = 0
+        var hi = RUB_STARTS.size - 1
+        while (lo < hi) {
+            val mid = (lo + hi + 1) / 2
+            if (RUB_STARTS[mid] <= id) lo = mid else hi = mid - 1
+        }
+        return Place(rub = lo + 1)
+    }
+
     /** Each surah's Arabic name, as the Mushaf titles it (without «سورة»). */
     val SURAH_NAMES_AR: List<String> = listOf(
         "الفاتحة", "البقرة", "آل عمران", "النساء", "المائدة", "الأنعام", "الأعراف", "الأنفال", "التوبة", "يونس",
@@ -104,6 +135,13 @@ object QuranIndex {
 
     /** Whether «بسم الله الرحمن الرحيم» is printed above [surah] as its own line (not for At-Tawbah, and Al-Fatiha's is verse 1). */
     fun hasBismillahLine(surah: Int): Boolean = surah != 1 && surah != 9
+}
+
+/** A quarter of a hizb (1–240), with the juz (1–30), the hizb (1–60) and the quarter within it (1–4) it belongs to. */
+data class Place(val rub: Int) {
+    val juz: Int get() = (rub - 1) / 8 + 1
+    val hizb: Int get() = (rub - 1) / 4 + 1
+    val quarter: Int get() = (rub - 1) % 4 + 1
 }
 
 /** One positioned word of a Mushaf Page: its glyph in the page's own font, its verse, and whether it is the verse-end ornament. */
@@ -195,6 +233,13 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     @Throws(IOException::class)
     fun ensureLayout() {
         if (loadIndex() != null) return
+        // Pages next to each other load together; only one of them fetches the layout.
+        synchronized(layoutLock) { if (loadIndex() == null) fetchLayout() }
+    }
+
+    private val layoutLock = Any()
+
+    private fun fetchLayout() {
         val pages = HashMap<Int, Map<Int, IntRange>>()
         val words = HashMap<Int, MutableList<MushafRecord.Word>>()
         remote.mushafLayout { record ->
@@ -317,8 +362,9 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         const val LINES = 15
         const val INDEX = "layout/index.tsv"
 
-        fun pageFile(page: Int) = "layout/p%03d.tsv".format(page)
+        // Built by hand, not with format(): on an Arabic phone format() writes Arabic digits.
+        fun pageFile(page: Int) = "layout/p" + page.toString().padStart(3, '0') + ".tsv"
 
-        fun fontFile(page: Int) = "fonts/v2/p%03d.ttf".format(page)
+        fun fontFile(page: Int) = "fonts/v2/p" + page.toString().padStart(3, '0') + ".ttf"
     }
 }

@@ -1,0 +1,183 @@
+package app.mawaqeet.quran
+
+import android.util.JsonReader
+import android.util.JsonToken
+import app.mawaqeet.core.MushafRecord
+import app.mawaqeet.core.QuranFiles
+import app.mawaqeet.core.QuranRemote
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** The Quran's files in [dir] (app-private, left out of backups: everything here can be downloaded again). */
+class FileQuranFiles(val dir: File) : QuranFiles {
+    fun file(name: String): File = File(dir, name)
+
+    override fun read(name: String): ByteArray? = file(name).takeIf { it.isFile }?.readBytes()
+
+    override fun write(name: String, bytes: ByteArray) {
+        val target = file(name)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            tmp.delete()
+            throw IOException("Can't save $name")
+        }
+    }
+
+    override fun exists(name: String): Boolean = file(name).isFile
+
+    override fun delete(name: String) {
+        file(name).delete()
+    }
+}
+
+/** A Quran Foundation access token, from the app's own token proxy (the client secret never reaches the phone). */
+data class QfToken(val accessToken: String, val clientId: String, val apiBase: String, val expiresAtMillis: Long)
+
+/**
+ * Quran Foundation, reached with tokens from [tokenUrl] (the site's `/api/quran-token`, see `tools/quran-token`).
+ * The Mushaf layout comes from Content Sync (`mushafs:1`, the QCF V2 Madinah Mushaf), streamed so its tens of
+ * thousands of words never sit in memory as one JSON tree; page fonts come from Quran Foundation's font CDN.
+ */
+class QuranFoundationRemote(
+    private val tokenUrl: String = TOKEN_URL,
+    private val fontBase: String = FONT_BASE,
+    private val now: () -> Long = System::currentTimeMillis,
+) : QuranRemote {
+    @Volatile
+    private var token: QfToken? = null
+
+    @Synchronized
+    private fun token(): QfToken {
+        token?.takeIf { it.expiresAtMillis > now() }?.let { return it }
+        val fresh = open(tokenUrl).use { input -> readToken(input, now()) }
+        token = fresh
+        return fresh
+    }
+
+    override fun mushafLayout(sink: (MushafRecord) -> Unit) {
+        val t = token()
+        open(t.apiBase.trimEnd('/') + "/resources/snapshots/mushafs/$MUSHAF_ID", t).use { readMushafSnapshot(it, sink) }
+    }
+
+    override fun pageFont(page: Int): ByteArray = open("${fontBase.trimEnd('/')}/p$page.ttf").use { it.readBytes() }
+
+    private fun open(url: String, auth: QfToken? = null): InputStream {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 20_000
+        connection.readTimeout = 60_000
+        connection.setRequestProperty("User-Agent", "Mawaqeet-Android")
+        if (auth != null) {
+            connection.setRequestProperty("x-auth-token", auth.accessToken)
+            connection.setRequestProperty("x-client-id", auth.clientId)
+        }
+        val code = connection.responseCode
+        if (code == HttpURLConnection.HTTP_UNAUTHORIZED) token = null
+        if (code != HttpURLConnection.HTTP_OK) {
+            connection.disconnect()
+            throw IOException("HTTP $code for $url")
+        }
+        return connection.inputStream
+    }
+
+    companion object {
+        const val TOKEN_URL = "https://mawaqeet.nileorbit.com/api/quran-token"
+        const val FONT_BASE = "https://verses.quran.foundation/fonts/quran/hafs/v2/ttf"
+
+        /** QCF V2: the King Fahd Complex Madinah Mushaf, 1421H print. */
+        const val MUSHAF_ID = 1
+
+        fun readToken(input: InputStream, now: Long): QfToken {
+            var access: String? = null
+            var client: String? = null
+            var base: String? = null
+            var expiresIn = 0L
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "access_token" -> access = r.nextString()
+                        "client_id" -> client = r.nextString()
+                        "api_base" -> base = r.nextString()
+                        "expires_in" -> expiresIn = r.nextLong()
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+            }
+            if (access == null || client == null || expiresIn <= 0) throw IOException("Bad token answer")
+            return QfToken(access!!, client!!, base ?: "https://apis.quran.foundation/content/api/v4", now + expiresIn * 1000)
+        }
+
+        /** Reads a `mushafs` Content Sync snapshot, handing each page and word record to [sink]. */
+        fun readMushafSnapshot(input: InputStream, sink: (MushafRecord) -> Unit) {
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() != "records") {
+                        r.skipValue()
+                        continue
+                    }
+                    r.beginArray()
+                    while (r.hasNext()) readRecord(r)?.let(sink)
+                    r.endArray()
+                }
+                r.endObject()
+            }
+        }
+
+        private fun readRecord(r: JsonReader): MushafRecord? {
+            var type: String? = null
+            var page = 0
+            var line = 0
+            var position = 0
+            var verseId = 0
+            var text: String? = null
+            var kind: String? = null
+            var mapping: Map<Int, IntRange>? = null
+            r.beginObject()
+            while (r.hasNext()) {
+                val name = r.nextName()
+                if (r.peek() == JsonToken.NULL) {
+                    r.nextNull()
+                    continue
+                }
+                when (name) {
+                    "record_type" -> type = r.nextString()
+                    "page_number" -> page = r.nextInt()
+                    "line_number" -> line = r.nextInt()
+                    "position_in_page" -> position = r.nextInt()
+                    "verse_id" -> verseId = r.nextInt()
+                    "text" -> text = r.nextString()
+                    "char_type_name" -> kind = r.nextString()
+                    "verse_mapping" -> mapping = readMapping(r)
+                    else -> r.skipValue()
+                }
+            }
+            r.endObject()
+            return when (type) {
+                "mushaf_page" -> mapping?.let { MushafRecord.Page(page, it) }
+                "mushaf_word" -> if (text != null && verseId > 0) MushafRecord.Word(page, line, position, verseId, text!!, kind ?: "word") else null
+                else -> null
+            }
+        }
+
+        /** `{"2": "1-5"}` → surah 2, verses 1..5. */
+        private fun readMapping(r: JsonReader): Map<Int, IntRange> {
+            val out = LinkedHashMap<Int, IntRange>()
+            r.beginObject()
+            while (r.hasNext()) {
+                val surah = r.nextName().toInt()
+                val range = r.nextString().split('-')
+                out[surah] = range[0].trim().toInt()..range.last().trim().toInt()
+            }
+            r.endObject()
+            return out
+        }
+    }
+}
