@@ -5,6 +5,7 @@ import android.util.JsonToken
 import app.mawaqeet.core.MushafRecord
 import app.mawaqeet.core.QuranFiles
 import app.mawaqeet.core.QuranRemote
+import app.mawaqeet.core.TextRecord
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -67,6 +68,11 @@ class QuranFoundationRemote(
         open(t.apiBase.trimEnd('/') + "/resources/snapshots/mushafs/$MUSHAF_ID", t).use { readMushafSnapshot(it, sink) }
     }
 
+    override fun quranText(sink: (TextRecord) -> Unit) {
+        val t = token()
+        open(t.apiBase.trimEnd('/') + "/resources/snapshots/quran_core/1", t).use { readQuranCore(it, sink) }
+    }
+
     override fun pageFont(page: Int): ByteArray = open("${fontBase.trimEnd('/')}/p$page.ttf").use { it.readBytes() }
 
     private fun open(url: String, auth: QfToken? = null): InputStream {
@@ -114,6 +120,57 @@ class QuranFoundationRemote(
             }
             if (access == null || client == null || expiresIn <= 0) throw IOException("Bad token answer")
             return QfToken(access!!, client!!, base ?: "https://apis.quran.foundation/content/api/v4", now + expiresIn * 1000)
+        }
+
+        /** Reads the `quran_core` Content Sync snapshot, handing each verse and word record to [sink]. */
+        fun readQuranCore(input: InputStream, sink: (TextRecord) -> Unit) {
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() != "records") {
+                        r.skipValue()
+                        continue
+                    }
+                    r.beginArray()
+                    while (r.hasNext()) readTextRecord(r)?.let(sink)
+                    r.endArray()
+                }
+                r.endObject()
+            }
+        }
+
+        private fun readTextRecord(r: JsonReader): TextRecord? {
+            var type: String? = null
+            var id = 0
+            var verseId = 0
+            var position = 0
+            var uthmani: String? = null
+            var imlaei: String? = null
+            var kind: String? = null
+            r.beginObject()
+            while (r.hasNext()) {
+                val name = r.nextName()
+                if (r.peek() == JsonToken.NULL) {
+                    r.nextNull()
+                    continue
+                }
+                when (name) {
+                    "record_type" -> type = r.nextString()
+                    "id" -> id = r.nextInt()
+                    "verse_id" -> verseId = r.nextInt()
+                    "position" -> position = r.nextInt()
+                    "text_uthmani" -> uthmani = r.nextString()
+                    "text_imlaei" -> imlaei = r.nextString()
+                    "char_type_name" -> kind = r.nextString()
+                    else -> r.skipValue()
+                }
+            }
+            r.endObject()
+            return when (type) {
+                "verse" -> uthmani?.takeIf { id > 0 }?.let { TextRecord.Verse(id, it) }
+                "word" -> imlaei?.takeIf { verseId > 0 }?.let { TextRecord.Word(verseId, position, it, kind ?: "word") }
+                else -> null
+            }
         }
 
         /** Reads a `mushafs` Content Sync snapshot, handing each page and word record to [sink]. */

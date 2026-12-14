@@ -896,6 +896,32 @@
     <string name="quran_page_number">صفحة %1$s</string>
     <string name="quran_hizb">الحزب %1$s</string>
     <string name="quran_page_description">صفحة %1$s من المصحف، %2$s</string>
+    <string name="quran_tools_index">الفهرس</string>
+    <string name="quran_tools_search">البحث</string>
+    <string name="quran_close">إغلاق</string>
+    <string name="quran_index_surahs">السور</string>
+    <string name="quran_index_juz">الأجزاء والأحزاب</string>
+    <string name="quran_index_go_to_page">اذهب إلى صفحة</string>
+    <string name="quran_makki">مكية</string>
+    <string name="quran_madani">مدنية</string>
+    <string name="quran_index_surah_detail">%1$s · آياتها %2$s</string>
+    <string name="quran_index_quarter">الربع %1$s من الحزب %2$s، صفحة %3$s</string>
+    <string name="quran_index_unavailable_title">الفهرس يحتاج إلى بيانات المصحف</string>
+    <string name="quran_index_unavailable_body">اتصل بالإنترنت مرة واحدة لتحميلها، ثم يعمل الفهرس دون اتصال.</string>
+    <string name="quran_go_range">من %1$s إلى %2$s</string>
+    <string name="quran_go_open">افتح</string>
+    <string name="quran_go_cancel">إلغاء</string>
+    <string name="quran_go_invalid">اكتب رقمًا من %1$s إلى %2$s</string>
+    <string name="quran_search_field">ابحث في القرآن</string>
+    <string name="quran_search_hint">اكتب الكلمات بلا تشكيل، فالهمزات وصور الألف تُعامل معاملة واحدة.</string>
+    <string name="quran_search_count">عدد النتائج: %1$s</string>
+    <string name="quran_search_more">تظهر أول %1$s نتيجة، أضف كلمة لتضييق البحث.</string>
+    <string name="quran_search_none">لا توجد آية تجمع هذه الكلمات</string>
+    <string name="quran_searching">جارٍ البحث…</string>
+    <string name="quran_search_unavailable_title">البحث يحتاج إلى نص القرآن</string>
+    <string name="quran_search_unavailable_body">اتصل بالإنترنت مرة واحدة لتحميله، ثم يعمل البحث دون اتصال.</string>
+    <string name="quran_verse_ref">%1$s · الآية %2$s</string>
+    <string name="quran_place">%1$s · %2$s</string>
     <string-array name="quran_juz_names">
         <item>الجزء الأول</item><item>الجزء الثاني</item><item>الجزء الثالث</item><item>الجزء الرابع</item>
         <item>الجزء الخامس</item><item>الجزء السادس</item><item>الجزء السابع</item><item>الجزء الثامن</item>

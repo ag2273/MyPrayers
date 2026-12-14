@@ -61,6 +61,18 @@ import app.mawaqeet.ui.quran.PagePaper
 import app.mawaqeet.core.PaperColour
 import app.mawaqeet.core.QuranDisplay
 import app.mawaqeet.ui.quran.QuranDownloadOffer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
+import app.mawaqeet.ui.quran.QuranJump
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import app.mawaqeet.ui.quran.QuranPages
+import app.mawaqeet.ui.quran.QuranToolsBar
+import app.mawaqeet.ui.quran.quranPlaceTitle
+import app.mawaqeet.ui.quran.QuranIndexScreen
+import app.mawaqeet.ui.quran.QuranSearchScreen
+import app.mawaqeet.ui.quran.libraryFinder
 import app.mawaqeet.ui.quran.QuranScreen
 import app.mawaqeet.mosques.NearbyMosques
 import app.mawaqeet.qibla.SensorHeadings
@@ -177,6 +189,9 @@ class MainActivity : AppCompatActivity() {
                 // The Quran tab opens with the page filling the screen; a tap on the page shows the tab bar, the next hides it.
                 var quranBars by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(tab) { if (tab == Tab.QURAN) quranBars = false }
+                // The Quran tab's index or search, when open ("index" / "search"), and where they last sent the reader.
+                var quranPanel by rememberSaveable { mutableStateOf<String?>(null) }
+                var quranJump by remember { mutableStateOf<QuranJump?>(null) }
                 // The open Settings page, over the tabs (no bottom bar); null shows the tabs.
                 var settingsRoute by rememberSaveable { mutableStateOf<SettingsRoute?>(null) }
                 var showLocation by rememberSaveable { mutableStateOf(false) }
@@ -626,14 +641,21 @@ class MainActivity : AppCompatActivity() {
                         tab,
                         onSelect = { tab = it },
                         topBar = if (tab == Tab.QURAN) null else topBar,
-                        showTabBar = tab != Tab.QURAN || quranBars,
+                        showTabBar = tab != Tab.QURAN || (quranBars && quranPanel == null),
                     ) {
                     when (tab) {
                     Tab.QURAN -> {
                         // The reader opens on the Last Read Page, so it waits for it before laying out the pages.
                         val startPage by produceState<Int?>(null) { value = settingsStore.lastReadPage.first() }
                         val quranDisplay by settingsStore.quranDisplay.collectAsState(initial = QuranDisplay())
+                        var quranPage by remember { mutableIntStateOf(0) }
+                        val finder = remember { libraryFinder(app.quran) }
+                        // The surah and juz of each page for the tools bar; fetched once the layout is on the phone.
+                        val quranPages by produceState<QuranPages?>(null, quranBars, quranPanel) {
+                            if (value == null) value = withContext(Dispatchers.IO) { if (app.quran.hasLayout) runCatching { finder.pages() }.getOrNull() else null }
+                        }
                         startPage?.let { start ->
+                            Box(Modifier.fillMaxSize()) {
                             QuranScreen(
                                 source = { app.quran.page(it) },
                                 fonts = { app.quranFiles.file(it) },
@@ -644,9 +666,25 @@ class MainActivity : AppCompatActivity() {
                                     else -> PagePaper.Beige
                                 },
                                 pageMode = quranDisplay.pageMode,
-                                onPageSettled = { page -> scope.launch { settingsStore.setLastReadPage(page) } },
-                                onTap = { quranBars = !quranBars },
+                                onPageSettled = { page -> quranPage = page; scope.launch { settingsStore.setLastReadPage(page) } },
+                                onTap = { quranBars = !quranBars; quranJump = quranJump?.copy(verse = null) },
+                                jump = quranJump,
+                                // Under the index or search the page is hidden from screen readers.
+                                modifier = if (quranPanel != null) Modifier.clearAndSetSemantics {} else Modifier,
                             )
+                            if (quranBars && quranPanel == null) {
+                                QuranToolsBar(
+                                    title = quranPlaceTitle(quranPage.takeIf { it > 0 } ?: start, quranPages),
+                                    onIndex = { quranPanel = "index" },
+                                    onSearch = { quranPanel = "search" },
+                                )
+                            }
+                            val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }
+                            when (quranPanel) {
+                                "index" -> QuranIndexScreen(finder, onOpen = open, onClose = { quranPanel = null })
+                                "search" -> QuranSearchScreen(finder, onOpen = open, onClose = { quranPanel = null })
+                            }
+                            }
                         }
                         QuranDownloadOffer(app.quranDownloads)
                     }

@@ -30,6 +30,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -115,17 +116,30 @@ fun QuranScreen(
     onPageSettled: (Int) -> Unit,
     onTap: () -> Unit = {},
     pageMode: PageMode = PageMode.AUTO,
+    jump: QuranJump? = null,
     modifier: Modifier = Modifier,
 ) {
+    CompositionLocalProvider(LocalMarkedVerse provides jump?.verse) {
     BoxWithConstraints(modifier.fillMaxSize().background(paper.paper)) {
         val facing = pageMode.facingPages(wide = maxWidth > maxHeight)
         // A new pager when the layout changes (turning the phone), opening where the reader is now.
         var current by remember { mutableIntStateOf(startPage.coerceIn(1, QuranIndex.PAGES)) }
+        // Each jump moves the pager once; turning the phone afterwards keeps the page the reader is on.
+        var handledJump by remember { mutableStateOf<Long?>(null) }
         key(facing) {
             val pager = rememberPagerState(initialPage = (if (facing) Spreads.of(current) else current) - 1) {
                 if (facing) Spreads.COUNT else QuranIndex.PAGES
             }
             val settled by rememberUpdatedState(onPageSettled)
+            // The index or search sent the reader to a page.
+            LaunchedEffect(pager, jump) {
+                val j = jump ?: return@LaunchedEffect
+                if (j.serial == handledJump) return@LaunchedEffect
+                handledJump = j.serial
+                val target = j.page.coerceIn(1, QuranIndex.PAGES)
+                current = target
+                pager.scrollToPage((if (facing) Spreads.of(target) else target) - 1)
+            }
             LaunchedEffect(pager) {
                 snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { index ->
                     val page = if (facing) Spreads.pages(index + 1).first else index + 1
@@ -147,7 +161,11 @@ fun QuranScreen(
             }
         }
     }
+    }
 }
+
+/** The verse the reader came to from the index or search: its words are marked on its page. */
+private val LocalMarkedVerse = androidx.compose.runtime.compositionLocalOf<app.mawaqeet.core.VerseKey?> { null }
 
 /** The widest a Mushaf Page gets, width over height, before it would look stretched. */
 private const val PAGE_ASPECT = 0.7f
@@ -312,6 +330,7 @@ private fun PageLines(page: MushafPage, font: FontFamily, paper: PagePaper) {
             Modifier.fillMaxSize(),
             verticalArrangement = if (fullPage) Arrangement.SpaceBetween else Arrangement.Center,
         ) {
+            val marked = LocalMarkedVerse.current
             page.lines.forEach { line ->
                 Box(Modifier.fillMaxWidth().height(lineHeight), contentAlignment = Alignment.Center) {
                     when (line) {
@@ -321,7 +340,8 @@ private fun PageLines(page: MushafPage, font: FontFamily, paper: PagePaper) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             line.words.forEach { w ->
-                                Text(w.glyph, fontFamily = font, fontSize = fontSize, color = paper.ink, softWrap = false, maxLines = 1)
+                                val mark = if (w.verse == marked) Modifier.background(paper.rule.copy(alpha = 0.3f), RoundedCornerShape(4.dp)) else Modifier
+                                Text(w.glyph, fontFamily = font, fontSize = fontSize, color = paper.ink, softWrap = false, maxLines = 1, modifier = mark)
                             }
                         }
                         is PageLine.SurahTitle -> SurahTitleBand(line.surah, paper, lineHeight)
@@ -375,7 +395,7 @@ private fun Cartouche(text: String, paper: PagePaper, m: Float) {
 
 /** A small circle filled by [quarter] quarters: where the page stands in its hizb. */
 @Composable
-private fun QuarterPie(quarter: Int, color: Color, size: Dp) {
+internal fun QuarterPie(quarter: Int, color: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val stroke = 1.3.dp.toPx()
         val inset = stroke / 2

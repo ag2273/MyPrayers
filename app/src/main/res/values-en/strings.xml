@@ -832,6 +832,32 @@
     <string name="quran_page_number">Page %1$s</string>
     <string name="quran_hizb">Hizb %1$s</string>
     <string name="quran_page_description">Page %1$s of the Mushaf, %2$s</string>
+    <string name="quran_tools_index">Index</string>
+    <string name="quran_tools_search">Search</string>
+    <string name="quran_close">Close</string>
+    <string name="quran_index_surahs">Surahs</string>
+    <string name="quran_index_juz">Juz and Hizb</string>
+    <string name="quran_index_go_to_page">Go to page</string>
+    <string name="quran_makki">Meccan</string>
+    <string name="quran_madani">Medinan</string>
+    <string name="quran_index_surah_detail">%1$s · %2$s verses</string>
+    <string name="quran_index_quarter">Quarter %1$s of Hizb %2$s, page %3$s</string>
+    <string name="quran_index_unavailable_title">The index needs the Mushaf data</string>
+    <string name="quran_index_unavailable_body">Connect to the internet once to load it; after that the index works offline.</string>
+    <string name="quran_go_range">%1$s to %2$s</string>
+    <string name="quran_go_open">Open</string>
+    <string name="quran_go_cancel">Cancel</string>
+    <string name="quran_go_invalid">Type a number from %1$s to %2$s</string>
+    <string name="quran_search_field">Search the Quran</string>
+    <string name="quran_search_hint">Type in Arabic without tashkeel; hamza and alef forms count as one.</string>
+    <string name="quran_search_count">%1$s results</string>
+    <string name="quran_search_more">Showing the first %1$s results; add a word to narrow the search.</string>
+    <string name="quran_search_none">No verse has all these words</string>
+    <string name="quran_searching">Searching…</string>
+    <string name="quran_search_unavailable_title">Search needs the Quran text</string>
+    <string name="quran_search_unavailable_body">Connect to the internet once to load it; after that search works offline.</string>
+    <string name="quran_verse_ref">%1$s · verse %2$s</string>
+    <string name="quran_place">%1$s · %2$s</string>
     <string-array name="quran_juz_names">
         <item>Juz 1</item><item>Juz 2</item><item>Juz 3</item><item>Juz 4</item><item>Juz 5</item><item>Juz 6</item>
         <item>Juz 7</item><item>Juz 8</item><item>Juz 9</item><item>Juz 10</item><item>Juz 11</item><item>Juz 12</item>

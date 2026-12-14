@@ -7,6 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -71,6 +72,58 @@ class QuranLibraryTest {
     @Test
     fun theMushafSizeIsAboutTwoHundredAndTenMegabytes() {
         assertTrue(QuranLibrary.MUSHAF_BYTES in 200_000_000L..220_000_000L)
+    }
+
+    @Test
+    fun searchFindsWordsTypedWithoutTashkeel() {
+        val hits = library.search("بالغيب")
+        assertEquals(listOf(VerseKey(2, 3)), hits.map { it.verse })
+        assertEquals(2, hits.single().page)
+        assertEquals(setOf(2), hits.single().matched)
+        assertEquals("بِٱلۡغَيۡبِ", hits.single().words[2])
+    }
+
+    @Test
+    fun searchFoldsHamzaAndAlefFormsAndNeedsEveryWord() {
+        assertEquals(listOf(VerseKey(2, 3), VerseKey(2, 4)), library.search("يؤمنون").map { it.verse })
+        assertEquals(listOf(VerseKey(2, 4)), library.search("انزل اليك").map { it.verse })
+        assertEquals(listOf(VerseKey(2, 4)), library.search("أُنزِلَ").map { it.verse })
+        // The simple script spells الصلاة as it is typed (the Uthmani one has ٱلصَّلَوٰةَ).
+        assertEquals(listOf(VerseKey(2, 3)), library.search("الصلاة").map { it.verse })
+        assertTrue(library.search("الصلاة اليك").isEmpty())
+        assertTrue(library.search("  ").isEmpty())
+    }
+
+    @Test
+    fun afterTheDownloadSearchWorksOffline() {
+        library.downloadMushaf()
+        site.online = false
+        assertEquals(listOf(VerseKey(2, 3)), library.search("بالغيب").map { it.verse })
+        assertEquals(1, site.textCalls)
+    }
+
+    @Test
+    fun theIndexOpensEachSurahJuzAndQuarterOnItsPage() {
+        library.ensureLayout()
+        assertEquals(1, library.surahPage(1))
+        assertEquals(2, library.surahPage(2))
+        assertEquals(50, library.surahPage(3))
+        assertEquals(604, library.surahPage(114))
+        // Juz 2 (quarter 9) opens at Al-Baqarah 142, on page 22.
+        assertEquals(VerseKey(2, 142), QuranIndex.rubStart(9))
+        assertEquals(22, library.rubPage(9))
+        for (rub in 1..240) {
+            val page = assertNotNull(library.rubPage(rub), "quarter $rub")
+            assertTrue(QuranIndex.rubStart(rub) in assertNotNull(library.versesOn(page)), "quarter $rub")
+        }
+    }
+
+    @Test
+    fun pageNumbersAreReadInEitherDigits() {
+        assertEquals(293, ArabicText.parseNumber("٢٩٣"))
+        assertEquals(293, ArabicText.parseNumber("293"))
+        assertNull(ArabicText.parseNumber("29a"))
+        assertNull(ArabicText.parseNumber(""))
     }
 
     @Test
@@ -234,6 +287,13 @@ class QuranLibraryTest {
  * pages (`quran/mushaf-v2-lines.tsv`: page, line, verse id, kind; glyphs are made up), and one word per verse on the
  * remaining pages. No network.
  */
+/** Al-Baqarah 3 and 4 (verse ids 10 and 11): the Uthmani text, and the simple-script words. */
+private val REAL_TEXT = mapOf(
+    10 to ("ٱلَّذِينَ يُؤۡمِنُونَ بِٱلۡغَيۡبِ وَيُقِيمُونَ ٱلصَّلَوٰةَ وَمِمَّا رَزَقۡنَٰهُمۡ يُنفِقُونَ" to
+        listOf("الَّذِينَ", "يُؤْمِنُونَ", "بِالْغَيْبِ", "وَيُقِيمُونَ", "الصَّلَاةَ", "وَمِمَّا", "رَزَقْنَاهُمْ", "يُنفِقُونَ")),
+    11 to ("وَٱلَّذِينَ يُؤۡمِنُونَ بِمَآ أُنزِلَ إِلَيۡكَ" to listOf("وَالَّذِينَ", "يُؤْمِنُونَ", "بِمَا", "أُنزِلَ", "إِلَيْكَ")),
+)
+
 class FakeQuranSite : QuranRemote {
     var online = true
     var failAfterRecords: Int? = null
@@ -275,6 +335,22 @@ class FakeQuranSite : QuranRemote {
                 MushafRecord.Word(page, 1 + i % 15, i, QuranIndex.verseId(v), "v$i", "end")
             }
             words.forEach(::send)
+        }
+    }
+
+    var textCalls = 0
+
+    /** Every verse as made-up words, except Al-Baqarah 3 and 4, with their real text to search. */
+    override fun quranText(sink: (TextRecord) -> Unit) {
+        textCalls++
+        if (!online) throw IOException("offline")
+        for (id in 1..QuranIndex.VERSES) {
+            val real = REAL_TEXT[id]
+            val uthmani = real?.first ?: "w${id}a w${id}b"
+            val simple = real?.second ?: listOf("w${id}a", "w${id}b")
+            sink(TextRecord.Verse(id, uthmani))
+            simple.forEachIndexed { i, w -> sink(TextRecord.Word(id, i + 1, w, "word")) }
+            sink(TextRecord.Word(id, simple.size + 1, "end$id", "end"))
         }
     }
 

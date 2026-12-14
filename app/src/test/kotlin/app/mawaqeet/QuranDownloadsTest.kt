@@ -72,7 +72,7 @@ class QuranDownloadsTest {
     fun `the first visit offers the whole Mushaf with its size, and Later answers it for good`() {
         openQuranTab()
         waitForText("اقرأ المصحف دون إنترنت")
-        compose.onNodeWithText("٢٠٩٫٥ ميجابايت").assertExists()
+        compose.onNodeWithText("٢١٢٫٢ ميجابايت").assertExists()
 
         compose.onNodeWithText("لاحقًا، أثناء القراءة صفحة بصفحة").performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("اقرأ المصحف دون إنترنت")).fetchSemanticsNodes().isEmpty() }

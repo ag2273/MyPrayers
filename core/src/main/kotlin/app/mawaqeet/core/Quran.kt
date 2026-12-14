@@ -68,6 +68,9 @@ object QuranIndex {
     )
 
     /** Where [verse] stands in the divisions of the Quran. */
+    /** The first verse of hizb quarter [rub] (1..240). */
+    fun rubStart(rub: Int): VerseKey = verseOf(RUB_STARTS[rub - 1])
+
     fun placeOf(verse: VerseKey): Place {
         val id = verseId(verse)
         var lo = 0
@@ -200,6 +203,10 @@ interface QuranRemote {
     @Throws(IOException::class)
     fun mushafLayout(sink: (MushafRecord) -> Unit)
 
+    /** Streams the Quran's text (verses in the Uthmani script, words in the simple script) to [sink], in any order. */
+    @Throws(IOException::class)
+    fun quranText(sink: (TextRecord) -> Unit)
+
     /** The QCF V2 TrueType font of [page]. */
     @Throws(IOException::class)
     fun pageFont(page: Int): ByteArray
@@ -279,10 +286,97 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         return idx.entries.firstOrNull { (_, v) -> v[verse.surah]?.contains(verse.ayah) == true }?.key
     }
 
+    /** The page that opens surah [surah], or null before the layout is on the phone. */
+    fun surahPage(surah: Int): Int? = pageOf(VerseKey(surah, 1))
+
+    /** The page that opens hizb quarter [rub] (1..240; juz j opens at quarter 8j-7), or null before the layout. */
+    fun rubPage(rub: Int): Int? = pageOf(QuranIndex.rubStart(rub))
+
     /** The verses on [page], or null before the layout is on the phone. */
     fun versesOn(page: Int): List<VerseKey>? {
         val idx = loadIndex() ?: return null
         return idx[page]?.toSortedMap()?.flatMap { (s, r) -> r.map { VerseKey(s, it) } }
+    }
+
+    @Volatile
+    private var verses: List<StoredVerse>? = null
+
+    private class StoredVerse(val key: VerseKey, val words: List<String>, val searchable: List<String>)
+
+    /** Whether the Quran's text (for search) is on the phone. */
+    val hasText: Boolean get() = files.exists(TEXT)
+
+    /** Fetches the Quran's text if it isn't on the phone yet. */
+    @Throws(IOException::class)
+    fun ensureText() {
+        if (files.exists(TEXT)) return
+        synchronized(textLock) {
+            if (files.exists(TEXT)) return
+            val uthmani = HashMap<Int, String>()
+            val words = HashMap<Int, MutableList<TextRecord.Word>>()
+            remote.quranText { record ->
+                when (record) {
+                    is TextRecord.Verse -> uthmani[record.id] = record.uthmani
+                    is TextRecord.Word -> if (record.kind == "word") words.getOrPut(record.verseId) { mutableListOf() } += record
+                }
+            }
+            if (uthmani.size != QuranIndex.VERSES) throw IOException("Incomplete Quran text: ${uthmani.size} verses")
+            // One verse a line: id, the Uthmani words, and the simple-script words, each word list split by '|'.
+            val text = (1..QuranIndex.VERSES).joinToString("\n") { id ->
+                val simple = words[id].orEmpty().sortedBy { it.position }.joinToString("|") { it.imlaei.replace('|', ' ') }
+                id.toString() + "\t" + uthmani.getValue(id).trim().split(Regex("\\s+")).joinToString("|") + "\t" + simple
+            }
+            files.write(TEXT, text.toByteArray(Charsets.UTF_8))
+            verses = null
+        }
+    }
+
+    private val textLock = Any()
+
+    private fun loadVerses(): List<StoredVerse>? {
+        verses?.let { return it }
+        val text = files.read(TEXT)?.toString(Charsets.UTF_8) ?: return null
+        val parsed = text.lineSequence().filter { it.isNotBlank() }.map { row ->
+            val c = row.split('\t')
+            val uthmani = c[1].split('|')
+            val simple = c.getOrNull(2)?.split('|').orEmpty()
+            // Search the simple script word by word; a verse without it falls back to its Uthmani words.
+            val searchable = (if (simple.size == uthmani.size) simple else uthmani).map(ArabicText::normalize)
+            StoredVerse(QuranIndex.verseOf(c[0].toInt()), uthmani, searchable)
+        }.toList()
+        verses = parsed
+        return parsed
+    }
+
+    /**
+     * Verses whose words hold every word of [query], typed with or without tashkeel, in Quran order, at most [limit].
+     * Fetches the text first when it isn't on the phone.
+     */
+    @Throws(IOException::class)
+    fun search(query: String, limit: Int = 200): List<SearchHit> {
+        val terms = ArabicText.normalize(query).split(' ').filter { it.isNotEmpty() }
+        if (terms.isEmpty()) return emptyList()
+        ensureText()
+        // Results show their page, so fetch the layout too; search still works without it.
+        runCatching { ensureLayout() }
+        val all = loadVerses() ?: return emptyList()
+        val hits = ArrayList<SearchHit>()
+        for (v in all) {
+            val matched = HashSet<Int>()
+            var everyTerm = true
+            for (term in terms) {
+                val at = v.searchable.indices.filter { v.searchable[it].contains(term) }
+                if (at.isEmpty()) {
+                    everyTerm = false
+                    break
+                }
+                matched += at
+            }
+            if (!everyTerm) continue
+            hits += SearchHit(v.key, pageOf(v.key), v.words, matched)
+            if (hits.size >= limit) break
+        }
+        return hits
     }
 
     /** What of the Mushaf is on the phone now. */
@@ -295,7 +389,7 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
             if (font > 0) ready++
             bytes += font + files.size(pageFile(page))
         }
-        return MushafOnPhone(layout, ready, bytes + files.size(INDEX))
+        return MushafOnPhone(layout, ready, bytes + files.size(INDEX) + files.size(TEXT))
     }
 
     /**
@@ -305,6 +399,7 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     @Throws(IOException::class)
     fun downloadMushaf(onPage: (MushafOnPhone) -> Unit = {}, keepGoing: () -> Boolean = { true }) {
         ensureLayout()
+        ensureText()
         var now = onPhone()
         onPage(now)
         for (page in 1..QuranIndex.PAGES) {
@@ -324,6 +419,8 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         synchronized(layoutLock) {
             files.delete(INDEX)
             index = null
+            files.delete(TEXT)
+            verses = null
             for (page in 1..QuranIndex.PAGES) {
                 files.delete(fontFile(page))
                 files.delete(pageFile(page))
@@ -415,12 +512,13 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     companion object {
         /**
          * The whole Mushaf on the phone, in bytes: the 604 QCF V2 page fonts (208,121,760 bytes, measured
-         * 2026-12-14) and the layout files written from Content Sync (about 1.4 MB).
+         * 2026-12-14), the layout files written from Content Sync (about 1.4 MB) and the text for search (2.7 MB).
          */
-        const val MUSHAF_BYTES: Long = 208_121_760L + 1_364_569L
+        const val MUSHAF_BYTES: Long = 208_121_760L + 1_364_569L + 2_686_735L
 
         private const val LINES = 15
         private const val INDEX = "layout/index.tsv"
+        private const val TEXT = "text/verses.tsv"
 
         // Built by hand, not with format(): on an Arabic phone format() writes Arabic digits.
         private fun pageFile(page: Int) = "layout/p" + page.toString().padStart(3, '0') + ".tsv"

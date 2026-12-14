@@ -17,6 +17,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.mawaqeet.core.MushafRecord
 import app.mawaqeet.core.QuranIndex
 import app.mawaqeet.core.QuranRemote
+import app.mawaqeet.core.TextRecord
+import app.mawaqeet.core.VerseKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -128,7 +130,7 @@ class QuranTabTest {
 
 /**
  * A stand-in for Quran Foundation: a made-up Mushaf of 604 pages that holds the first 610 verses, one per page after
- * the Fatihah, with placeholder words drawn in the app's own Hafs font (no real Mushaf data in the repository).
+ * the Fatihah (the last page lists the rest so the index is whole), with placeholder words drawn in the app's own Hafs font (no real Mushaf data in the repository).
  */
 class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
     private val font: ByteArray by lazy { File("src/main/res/font/kfgqpc_hafs.ttf").readBytes() }
@@ -145,7 +147,11 @@ class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
             position = 0
             val id = page + 6
             val verse = QuranIndex.verseOf(id)
-            sink(MushafRecord.Page(page, mapOf(verse.surah to verse.ayah..verse.ayah)))
+            // The last page also lists every later verse, so each surah and quarter has a page in the index.
+            val verses = if (page < QuranIndex.PAGES) mapOf(verse.surah to verse.ayah..verse.ayah) else
+                (id..QuranIndex.VERSES).map { QuranIndex.verseOf(it) }.groupBy { it.surah }
+                    .mapValues { (_, keys) -> keys.first().ayah..keys.last().ayah }
+            sink(MushafRecord.Page(page, verses))
             val first = when {
                 verse.ayah != 1 -> 1
                 QuranIndex.hasBismillahLine(verse.surah) -> 3
@@ -154,11 +160,30 @@ class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
             val last = if (page == 2) 8 else 15
             for (line in first..last) word(page, line, id)
             word(page, last, id, "end")
+            // Each later surah opens with a word on the last page, so the page has no gaps that need a title.
+            if (page == QuranIndex.PAGES) {
+                for (surah in verse.surah + 1..QuranIndex.SURAHS) word(page, 1 + surah % 15, QuranIndex.verseId(VerseKey(surah, 1)))
+            }
         }
     }
 
     override fun pageFont(page: Int): ByteArray {
         if (!online) throw IOException("offline")
         return font
+    }
+
+    /** Placeholder text for every verse, except two short typed verses that searches can find. */
+    override fun quranText(sink: (TextRecord) -> Unit) {
+        if (!online) throw IOException("offline")
+        for (id in 1..QuranIndex.VERSES) {
+            val text = TEXT[id] ?: "كلمة"
+            sink(TextRecord.Verse(id, text))
+            text.split(' ').forEachIndexed { i, w -> sink(TextRecord.Word(id, i + 1, w, "word")) }
+            sink(TextRecord.Word(id, text.split(' ').size + 1, "١", "end"))
+        }
+    }
+
+    private companion object {
+        val TEXT = mapOf(1 to "بسم الله الرحمن الرحيم", 3 to "الرحمن الرحيم")
     }
 }
