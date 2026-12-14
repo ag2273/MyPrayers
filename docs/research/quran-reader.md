@@ -4,6 +4,52 @@ Research for a possible Quran reader + recitation feature in «مواقيت» Ma
 
 Out of scope, by the owner's decision: khatma plans and daily wird features.
 
+## Update: verified on the sites themselves (2026-12-14, second pass)
+
+After the first pass the owner allowed the blocked hosts. This section was checked directly on each site and **overrides anything below that disagrees with it**. One host is still unreachable: `www.mp3quran.net` (mp3quran.net redirects there and it was not on the allowed list).
+
+### Corrections to the first pass
+
+1. **Quran Foundation (quran.com) is now a usable offline source, not a dead end.** The FAQ (https://api-docs.quran.foundation/docs/tutorials/faq/) and Developer Terms (https://api-docs.quran.foundation/legal/developer-terms/) say:
+   - The APIs are free: "We do not charge per-request, subscription, or usage fees."
+   - A mobile app uses OAuth2 **PKCE without a client secret** (only backend apps get a secret). It needs a free app in the Developer Console.
+   - **Content Sync** is the permitted way to keep an offline copy of Quran text (`quran_core`), mushaf layouts (`mushafs`), tafsirs, translations and recitation rows. Sync at least every 7 days *when connectivity permits*; "previously synced content may remain available while connectivity … is unavailable, even beyond seven days". Building an offline copy from regular API responses is not allowed, and the 1-week cache limit applies to anything not synced.
+   - **Font files and Mushaf images** obtained through QF may be **cached or bundled in the app**, if we keep an active Developer Console account and credit Quran Foundation; they may be distributed only inside the app.
+   - **Recitations may be downloaded for offline listening with no 1-week limit** when the user asks for it (or turns on offline downloads), files stay in app-private storage, and the app does not let users export them. Credit QF and the reciter; do not rehost.
+   - Credit line required: "Quran data provided by Quran Foundation." in Settings/About/Credits. Ads, donations and paid apps are allowed; reselling the data is not.
+   - Their content cannot be pre-packaged into the APK or published in a public repo (except fonts/mushaf images as above).
+   - Arabic tafsirs available (checked `api.quran.com/api/v4/resources/tafsirs`): Muyassar, Wasit (Tantawi), Ibn Kathir, Tabari, Qurtubi, Sa'di, Baghawi. Verse-by-verse recitations: 12; full-surah reciters: 14. One full-surah reciter (Alafasy, `chapter_recitations/7`) totals **1.72 GB** for 114 files.
+
+2. **Asbab al-nuzul and ahkam now have a clean, verse-linked, free source: Quranpedia («الموسوعة القرآنية», run by مركز أصول).** Checked https://api.quranpedia.net/ (usage policy), https://api.quranpedia.net/dumps?lang=en and https://api.quranpedia.net/dumps/LICENSE.md (version 2026-12-12):
+   - Licence: "Free to use inside apps … no attribution required". Republishing the data as a downloadable dataset needs credit + version. Classical works are stated to be shared heritage; contemporary works and translations stay with their owners. Content is corrected continuously; stay current via `/v1/changes?since=<version>`.
+   - API needs no authentication (limits 120 req/min, 10,000/day per IP). Official versioned **dumps** (gzipped JSON + SHA-256) are offered as the alternative to scraping.
+   - Per-ayah services: tafsir, i'rab, **asbab**, **nasikh/mansukh**, meanings (gharib), topics, fatwas, qira'at, similar ayat, notes, translations. Example: 2:144 options include `asbab`, `nasekh`, `qiraat`, `fatwa`.
+   - Verse-linked dumps with measured gz sizes: **asbab** — al-Wahidi *Asbab al-Nuzul* (book 2919, 248 KB, 564 ayat; sample checked: 1:1 has Wahidi's narration with isnad), al-Muzaini *al-Muharrar fi Asbab al-Nuzul* (book 460, 444 KB, contemporary); **ahkam** — al-Qurtubi *al-Jami' li-Ahkam al-Qur'an* (366, 12.9 MB), al-Jassas *Ahkam al-Qur'an* (314, 2.5 MB), al-Kiya al-Harrasi (315, 0.5 MB), al-Bayhaqi (78, 0.4 MB), al-Sayis *Tafsir Ayat al-Ahkam* (328), al-Sabuni *Rawa'i' al-Bayan* (900, 0.7 MB, contemporary), *Nayl al-Maram* (183, 1.4 MB); **tafsir** — al-Muyassar (KFGQPC edition, 2012, 0.6 MB), al-Sa'di (3, 4.1 MB), Ibn Kathir (136, 8.3 MB), al-Tabari (4, 10 MB), al-Baghawi (2, 4.6 MB), al-Jalalayn (272, 0.9 MB), al-Wasit Tantawi (321, 13.6 MB), al-Wasit al-Zuhaili (70, 2.5 MB). Ibn al-'Arabi's *Ahkam* and al-Suyuti's *Lubab al-Nuqul* are in the catalogue but have no verse-linked dump.
+   - **13 riwayat** as text (each ~0.4 MB gz): Hafs, Hafs text-only, Hafs Nasta'liq, colour tajweed, Warsh, Qalun (two editions incl. Libyan Awqaf), al-Bazzi, Qunbul, al-Duri, al-Susi, Shu'bah. Core bundle (all text + per-ayah services) 52.5 MB.
+   - Caution: on 2026-11-30 Quranpedia **removed 34 books for copyright reasons** and requires anyone holding them to delete them. An app using dumps must follow removals (via the changes feed), and contemporary works (Muyassar, Wasit, Muharrar, Sabuni) remain the authors' property.
+
+3. **KFGQPC (qurancomplex.gov.sa) — new site in beta.** fonts.qurancomplex.gov.sa now redirects to https://qurancomplex.gov.sa/fonts. It lists Quran fonts for Hafs (v3.0, v2.2, v0.13, Nasta'liq), Warsh, Qalun, Shu'bah, al-Duri, al-Susi, al-Bazzi. Downloaded `hafs-3.0.zip` (0.85 MB): it holds **KFGQPC Hafs V3.0 TTF (301 KB)** and a DOCX of the full Quran text. The font's embedded EULA: "Permission is hereby granted, Free of Cost … to Use, Copy, Distribute", but it "cannot be Sold, Modified …". The same metadata also says "may not be reproduced, modified without the express written approval" — the same mixed wording as before, so a short permission email is still wise. The homepage lists a **"منصة مطوري برمجيات القرآن الكريم" (Quran developer platform) — "قريباً" (coming soon)**: a digital Madinah mushaf as a Unicode font for several riwayat, with Excel/CSV/SQL/JSON exports. No 604-page QCF fonts are offered on the new site; those come via QF (point 1) or QUL.
+
+4. **Tanzil**: licence text confirmed verbatim at https://tanzil.net/docs/text_license (CC BY 3.0; verbatim copies only; credit "Tanzil Project" and link tanzil.net; include the notice).
+
+5. **QUL (qul.tarteel.ai)**: every resource checked (mushaf layouts incl. KFGQPC V1/V2/V4 and "Mushaf Qatar", all major Arabic tafsirs, recitation timing files) shows **"Licence: Not yet confirmed"**, and downloads need a (free) sign-in. Useful as a reference, not as a cleared source. QUL lists a *Mushaf Qatar* 604-page / 15-line Madani layout rendered with the **QPC Hafs font** (the one font with a free-distribution EULA).
+
+6. **EveryAyah**: the site publishes no licence or terms; its "Contact Us" points to quran.com's help desk. Files are identical to `cdn.islamic.network` (same byte size for Alafasy 1:1). Treat as "no stated licence". **Islamic Network CDN**: no terms at the root (403). **mp3quran**: not checked (host still blocked).
+
+### Revised options
+
+- **Option A+ (recommended now): Madinah pages via Quran Foundation + Quranpedia for scholarship.**
+  - Mushaf pages: QF Content Sync `mushafs` layout + QF-served QCF page fonts (allowed to bundle/cache with credit). Text from QF `quran_core`. Synced once on first use, then works offline.
+  - Tafsir, asbab al-nuzul, ahkam, nasikh/mansukh, i'rab, other riwayat: Quranpedia dumps, downloaded as optional packs (each 0.25–13 MB), kept current via the changes feed.
+  - Audio: QF recitations (verse-by-verse with timings for highlight-while-reciting, or full surah), stream or download on user request, in app-private storage.
+  - Needs: one free QF Developer Console app (client id only, PKCE), credit lines in About, a periodic background sync when online.
+- **Option C (fallback / first step)**: Tanzil or KFGQPC Hafs text + KFGQPC Hafs V3 font, reflowed (not page-faithful), ~2 MB, no third-party account at all; Quranpedia packs and QF audio can still be added.
+- **Option B (page images)**: still not advised.
+
+### Questions this changes
+- Do we accept a free Quran Foundation developer account and its terms (credit line, weekly sync when online)? If yes, page-faithful Madinah pages and offline audio are cleared without writing to KFGQPC.
+- Which tafsir / ahkam / asbab packs to offer at launch?
+
 ## How the sources were checked
 
 - **GitHub repositories**: shallow-cloned or read through `raw.githubusercontent.com`. The commits read are listed under [Sources](#sources). Font licences were read from the font files' own `name` tables with `fontTools`. Tafsir sizes were measured on the cloned data.
