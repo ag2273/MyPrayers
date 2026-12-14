@@ -1,0 +1,166 @@
+package app.mawaqeet
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.NetworkType
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
+import app.mawaqeet.core.DigitStyle
+import app.mawaqeet.core.PageResult
+import app.mawaqeet.core.QuranIndex
+import app.mawaqeet.quran.QuranDownloads
+import app.mawaqeet.ui.ProvideDisplayFormatter
+import app.mawaqeet.ui.quran.QuranDownloadsPage
+import app.mawaqeet.ui.theme.MawaqeetTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** The whole-Mushaf download (#117): the first-visit offer, the Wi-Fi rule, and Settings → «تنزيلات القرآن». */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36])
+class QuranDownloadsTest {
+    @get:Rule(order = 0)
+    val permissions = AlertPermissionsRule()
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<MawaqeetApplication>()
+    private val site = SyntheticMushaf()
+
+    private fun openQuranTab() {
+        // Robolectric doesn't run App Startup, which sets WorkManager up on a phone.
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        app.getSharedPreferences("quran_downloads", 0).edit().clear().commit()
+        runBlocking { app.settings.setLastReadPage(1) }
+        app.quranRemoteOverride = site
+        compose.onNode(hasText("القرآن") and hasClickAction()).performClick()
+    }
+
+    private fun waitForText(text: String) = compose.waitUntil(10_000) {
+        compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun queuedDownload(): WorkInfo? =
+        WorkManager.getInstance(app).getWorkInfosForUniqueWork(QuranDownloads.WORK).get().singleOrNull()
+
+    /** The network the queued download waits for (read from WorkManager's own record of the work). */
+    @Suppress("RestrictedApi")
+    private fun requiredNetwork(): NetworkType {
+        val id = queuedDownload()!!.id.toString()
+        val spec = androidx.work.impl.WorkManagerImpl.getInstance(app).workDatabase.workSpecDao().getWorkSpec(id)!!
+        return spec.constraints.requiredNetworkType
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `the first visit offers the whole Mushaf with its size, and Later answers it for good`() {
+        openQuranTab()
+        waitForText("اقرأ المصحف دون إنترنت")
+        compose.onNodeWithText("٢٠٩٫٥ ميجابايت").assertExists()
+
+        compose.onNodeWithText("لاحقًا، أثناء القراءة صفحة بصفحة").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("اقرأ المصحف دون إنترنت")).fetchSemanticsNodes().isEmpty() }
+        assertTrue(app.quranDownloads.prefs.value.offerAnswered)
+        assertEquals(null, queuedDownload())
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `downloading from the offer waits for Wi-Fi`() {
+        openQuranTab()
+        waitForText("اقرأ المصحف دون إنترنت")
+        compose.onNodeWithText("تنزيل المصحف كاملًا").performClick()
+
+        compose.waitUntil(5_000) { queuedDownload() != null }
+        assertEquals(NetworkType.UNMETERED, requiredNetwork())
+        assertTrue(app.quranDownloads.prefs.value.offerAnswered)
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `with Wi-Fi only off the download may use mobile data`() {
+        openQuranTab()
+        waitForText("اقرأ المصحف دون إنترنت")
+        compose.onNodeWithText("التنزيل عبر Wi‑Fi فقط").performClick()
+        compose.waitUntil(5_000) { !app.quranDownloads.prefs.value.wifiOnly }
+        compose.onNodeWithText("تنزيل المصحف كاملًا").performClick()
+
+        compose.waitUntil(5_000) { queuedDownload() != null }
+        assertEquals(NetworkType.CONNECTED, requiredNetwork())
+    }
+}
+
+/** Settings → «تنزيلات القرآن», on its own. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36])
+class QuranDownloadsPageTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val app get() = ApplicationProvider.getApplicationContext<MawaqeetApplication>()
+    private val site = SyntheticMushaf()
+
+    private fun showPage() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        app.quranRemoteOverride = site
+        compose.setContent {
+            MawaqeetTheme { ProvideDisplayFormatter(DigitStyle.WESTERN) { Column { QuranDownloadsPage(app.quranDownloads) } } }
+        }
+    }
+
+    private fun waitForText(text: String) = compose.waitUntil(10_000) {
+        compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `after the download every page opens offline, and delete brings back page by page`() {
+        showPage()
+        waitForText("604 صفحات")
+        assertTrue(runBlocking { app.quranDownloads.runDownload() })
+        waitForText("محمّل")
+
+        site.online = false
+        for (page in 1..QuranIndex.PAGES) assertTrue("page $page", app.quran.page(page) is PageResult.Ready)
+
+        compose.onNodeWithContentDescription("حذف مصحف المدينة · حفص").performClick()
+        compose.onNodeWithText("حذف").performClick()
+        compose.waitUntil(10_000) { app.quranDownloads.state.value.onPhone?.bytes == 0L }
+        assertFalse(app.quran.isOnPhone(1))
+        assertTrue(app.quran.page(1) is PageResult.Unavailable)
+        site.online = true
+        assertTrue(app.quran.page(1) is PageResult.Ready)
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `the download button queues the download and Stop cancels it, keeping the pages`() {
+        app.quranRemoteOverride = site
+        app.quran.page(1)
+        showPage()
+        waitForText("1 من 604 صفحة")
+        compose.onNodeWithContentDescription("تنزيل مصحف المدينة · حفص").assertDoesNotExist()
+        compose.onNodeWithText("متابعة").performClick()
+        compose.waitUntil(5_000) { app.quranDownloads.state.value.active }
+        waitForText("ينتظر شبكة Wi‑Fi")
+        compose.onNodeWithText("إيقاف").performClick()
+        compose.waitUntil(5_000) { !app.quranDownloads.state.value.active }
+        assertEquals(1, app.quran.onPhone().pagesReady)
+    }
+}

@@ -58,6 +58,7 @@ import app.mawaqeet.ui.components.Tab
 import app.mawaqeet.ui.home.HomeScreen
 import app.mawaqeet.ui.home.ToolsRow
 import app.mawaqeet.ui.quran.PagePaper
+import app.mawaqeet.ui.quran.QuranDownloadOffer
 import app.mawaqeet.ui.quran.QuranScreen
 import app.mawaqeet.mosques.NearbyMosques
 import app.mawaqeet.qibla.SensorHeadings
@@ -638,6 +639,7 @@ class MainActivity : AppCompatActivity() {
                                 onTap = { quranBars = !quranBars },
                             )
                         }
+                        QuranDownloadOffer(app.quranDownloads)
                     }
                     Tab.SETTINGS -> {
                     SettingsHub(

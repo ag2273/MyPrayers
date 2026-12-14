@@ -76,6 +76,8 @@ import app.mawaqeet.R
 import app.mawaqeet.ui.adhkar.AdhkarAudioPage
 import app.mawaqeet.ui.adhkar.megabytes
 import app.mawaqeet.ui.adhkar.rememberAdhkarAudio
+import app.mawaqeet.ui.quran.QuranDownloadsPage
+import app.mawaqeet.ui.quran.rememberQuranDownloads
 import app.mawaqeet.about.AboutContent
 import app.mawaqeet.core.AdhanRecording
 import app.mawaqeet.core.AsrConvention
@@ -256,6 +258,7 @@ enum class SettingsPage(@StringRes val title: Int) {
     BACKUP(R.string.backup_title),
     ADHKAR_AUDIO(R.string.adhkar_audio_title),
     CREDITS(R.string.about_sources_title),
+    QURAN_DOWNLOADS(R.string.quran_downloads_title),
 }
 
 /** Which Settings page is open; [prayer] is the Prayer whose alerts [SettingsPage.PRAYER_ALERT] shows. */
@@ -312,6 +315,16 @@ fun SettingsHub(
                 },
                 icon = R.drawable.ic_bell,
             ) { onOpen(SettingsRoute(SettingsPage.ALERTS)) }
+        }
+        SectionTitle(stringResource(R.string.quran_section))
+        Card {
+            val quran = rememberQuranDownloads()
+            val quranState by quran.state.collectAsState()
+            NavRow(
+                stringResource(R.string.quran_downloads_title),
+                stringResource(R.string.quran_downloads_used_summary, format.megabytes(quranState.onPhone?.bytes ?: 0L)),
+                icon = R.drawable.ic_download,
+            ) { onOpen(SettingsRoute(SettingsPage.QURAN_DOWNLOADS)) }
         }
         SectionTitle(stringResource(R.string.settings_section_app))
         Card {
@@ -470,6 +483,7 @@ fun SettingsPageScreen(
             SettingsPage.CREDITS -> CreditsPage()
             SettingsPage.BACKUP -> BackupPage(lastBackupExport, actions)
             SettingsPage.ADHKAR_AUDIO -> rememberAdhkarAudio()?.let { AdhkarAudioPage(it) }
+            SettingsPage.QURAN_DOWNLOADS -> QuranDownloadsPage(rememberQuranDownloads())
         }
     }
 }

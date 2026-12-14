@@ -1,0 +1,154 @@
+package app.mawaqeet.quran
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import app.mawaqeet.MawaqeetApplication
+import app.mawaqeet.core.MushafOnPhone
+import app.mawaqeet.core.QuranLibrary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+/** The reader's download choices (Settings → «تنزيلات القرآن»), in their own small preferences file. */
+data class QuranDownloadPrefs(
+    /** Downloads wait for Wi-Fi (an unmetered network); off, they may use mobile data. */
+    val wifiOnly: Boolean = true,
+    /** The reader answered the offer on first opening the Quran tab (download or later), so it shows no more. */
+    val offerAnswered: Boolean = false,
+)
+
+/** Where the whole-Mushaf download stands; [onPhone] is null until the first look at the phone's files. */
+data class MushafDownloadState(val onPhone: MushafOnPhone?, val phase: Phase) {
+    enum class Phase { IDLE, WAITING, DOWNLOADING, FAILED }
+
+    val complete: Boolean get() = onPhone?.complete == true
+    val active: Boolean get() = phase == Phase.WAITING || phase == Phase.DOWNLOADING
+}
+
+/**
+ * The whole-Mushaf download: start (queued until a network the reader allows is up), stop, delete, and its state.
+ * One per process, from [MawaqeetApplication.quranDownloads]. Reading still fetches single pages on demand whatever
+ * these choices are.
+ */
+class QuranDownloads(context: Context, private val library: QuranLibrary, private val scope: CoroutineScope) {
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private val _prefs = MutableStateFlow(
+        QuranDownloadPrefs(
+            wifiOnly = preferences.getBoolean(KEY_WIFI_ONLY, true),
+            offerAnswered = preferences.getBoolean(KEY_OFFER_ANSWERED, false),
+        ),
+    )
+    val prefs: StateFlow<QuranDownloadPrefs> = _prefs.asStateFlow()
+
+    private val _state = MutableStateFlow(MushafDownloadState(null, MushafDownloadState.Phase.IDLE))
+    val state: StateFlow<MushafDownloadState> = _state.asStateFlow()
+
+    val totalBytes: Long = QuranLibrary.MUSHAF_BYTES
+
+    init {
+        refresh()
+    }
+
+    /** Looks at the phone's files again (off the main thread). */
+    fun refresh() {
+        scope.launch {
+            val onPhone = library.onPhone()
+            _state.update { it.copy(onPhone = onPhone) }
+        }
+    }
+
+    fun updatePrefs(change: (QuranDownloadPrefs) -> QuranDownloadPrefs) {
+        val before = _prefs.value
+        val next = change(before)
+        preferences.edit()
+            .putBoolean(KEY_WIFI_ONLY, next.wifiOnly)
+            .putBoolean(KEY_OFFER_ANSWERED, next.offerAnswered)
+            .apply()
+        _prefs.value = next
+        // A waiting download follows the new network rule.
+        if (next.wifiOnly != before.wifiOnly && _state.value.active) start()
+    }
+
+    /** Queues the download of what is missing; it runs when a network allowed by [QuranDownloadPrefs.wifiOnly] is up. */
+    fun start() {
+        val request = OneTimeWorkRequestBuilder<QuranDownloadWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType(_prefs.value)).build())
+            .addTag(WORK)
+            .build()
+        _state.update { if (it.complete) it else it.copy(phase = MushafDownloadState.Phase.WAITING) }
+        WorkManager.getInstance(appContext).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    /** Stops the download; the pages already downloaded stay, and a later start carries on from there. */
+    fun stop() {
+        WorkManager.getInstance(appContext).cancelUniqueWork(WORK)
+        _state.update { it.copy(phase = MushafDownloadState.Phase.IDLE) }
+    }
+
+    /** Removes the whole Mushaf from the phone; the reader goes back to downloading pages as they are read. */
+    fun delete() {
+        WorkManager.getInstance(appContext).cancelUniqueWork(WORK)
+        scope.launch {
+            library.deleteMushaf()
+            _state.value = MushafDownloadState(library.onPhone(), MushafDownloadState.Phase.IDLE)
+        }
+    }
+
+    /** Runs the download in the worker; true when the whole Mushaf is on the phone. */
+    internal suspend fun runDownload(): Boolean {
+        _state.update { it.copy(phase = MushafDownloadState.Phase.DOWNLOADING) }
+        val context = currentCoroutineContext()
+        library.downloadMushaf(
+            onPage = { now -> _state.update { it.copy(onPhone = now) } },
+            keepGoing = { context.isActive },
+        )
+        val onPhone = library.onPhone()
+        _state.value = MushafDownloadState(onPhone, MushafDownloadState.Phase.IDLE)
+        return onPhone.complete
+    }
+
+    internal fun markWaiting() = _state.update { it.copy(phase = MushafDownloadState.Phase.WAITING) }
+
+    internal fun markFailed() = _state.update { it.copy(phase = MushafDownloadState.Phase.FAILED) }
+
+    companion object {
+        private const val PREFS = "quran_downloads"
+        private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_OFFER_ANSWERED = "offer_answered"
+        const val WORK = "quran-mushaf-download"
+
+        fun networkType(prefs: QuranDownloadPrefs): NetworkType = if (prefs.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+    }
+}
+
+/** Runs the whole-Mushaf download: a network failure retries later (WorkManager's backoff), a few times at most. */
+class QuranDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val downloads = (applicationContext as MawaqeetApplication).quranDownloads
+        return try {
+            if (downloads.runDownload()) Result.success() else Result.retry()
+        } catch (e: IOException) {
+            if (runAttemptCount < 4) {
+                downloads.markWaiting()
+                Result.retry()
+            } else {
+                downloads.markFailed()
+                Result.failure()
+            }
+        }
+    }
+}

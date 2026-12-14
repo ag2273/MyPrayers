@@ -58,6 +58,7 @@
     <string name="about_use_natural_earth">الأسماء العربية للمدن</string>
     <string name="about_use_kufi">العناوين العربية</string>
     <string name="about_use_sans">النصوص العربية</string>
+    <string name="about_use_hafs">بسملة السور في المصحف</string>
 
     <string name="calculation_method">طريقة الحساب</string>
     <string name="asr_convention">وقت العصر</string>
@@ -839,6 +840,37 @@
     <string name="adhkar_audio_protected">التسجيلات محفوظة مشفّرة على هاتفك، ولا تعمل إلا في مواقيت.</string>
     <!-- Quran reader (#116) -->
     <string name="tab_quran">القرآن</string>
+    <string name="quran_section">القرآن الكريم</string>
+    <string name="quran_downloads_title">تنزيلات القرآن</string>
+    <string name="quran_downloads_used_summary">%1$s ميجابايت مستخدمة</string>
+    <string name="quran_downloads_used">المساحة المستخدمة</string>
+    <string name="quran_downloads_megabytes">%1$s ميجابايت</string>
+    <string name="quran_downloads_wifi_only">التنزيل عبر Wi‑Fi فقط</string>
+    <string name="quran_downloads_wifi_only_summary">إذا أُغلق، يُستخدم من بيانات الجوال</string>
+    <string name="quran_downloads_mushaf_group">المصحف</string>
+    <string name="quran_mushaf_name">مصحف المدينة · حفص</string>
+    <string name="quran_mushaf_detail">%1$s صفحات · %2$s ميجابايت</string>
+    <string name="quran_mushaf_partial">%1$s من %2$s صفحة على الهاتف</string>
+    <string name="quran_mushaf_ready">محمّل</string>
+    <string name="quran_mushaf_download">تنزيل</string>
+    <string name="quran_mushaf_download_named">تنزيل %1$s</string>
+    <string name="quran_mushaf_continue">متابعة</string>
+    <string name="quran_mushaf_stop">إيقاف</string>
+    <string name="quran_mushaf_retry">إعادة المحاولة</string>
+    <string name="quran_mushaf_delete_named">حذف %1$s</string>
+    <string name="quran_mushaf_downloading">جارٍ التنزيل… %1$s٪</string>
+    <string name="quran_mushaf_waiting">ينتظر الاتصال بالإنترنت</string>
+    <string name="quran_mushaf_waiting_wifi">ينتظر شبكة Wi‑Fi</string>
+    <string name="quran_mushaf_failed">تعذّر التنزيل، تحقّق من الاتصال</string>
+    <string name="quran_mushaf_delete_title">حذف المصحف من الهاتف؟</string>
+    <string name="quran_mushaf_delete_body">ستُحذف الصفحات المنزّلة، وتُنزَّل كل صفحة من جديد عند قراءتها. وتبقى آخر صفحة قرأتها كما هي.</string>
+    <string name="quran_mushaf_delete_confirm">حذف</string>
+    <string name="quran_offer_title">اقرأ المصحف دون إنترنت</string>
+    <string name="quran_offer_body">نُنزّل صفحات مصحف المدينة كلها مرة واحدة، ثم تعمل كلها دون اتصال.</string>
+    <string name="quran_offer_size">الحجم التقريبي</string>
+    <string name="quran_offer_download">تنزيل المصحف كاملًا</string>
+    <string name="quran_offer_later">لاحقًا، أثناء القراءة صفحة بصفحة</string>
+    <string name="quran_offer_note">يمكنك تنزيله أو حذفه متى شئت من الإعدادات، في «تنزيلات القرآن».</string>
     <string name="quran_page_loading">جارٍ تحميل الصفحة…</string>
     <string name="quran_page_unavailable_title">هذه الصفحة غير محمّلة بعد</string>
     <string name="quran_page_unavailable_body">اتصل بالإنترنت لتحميلها، وستبقى متاحة بعد ذلك دون اتصال.</string>

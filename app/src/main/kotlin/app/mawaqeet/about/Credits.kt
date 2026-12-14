@@ -75,6 +75,12 @@ object Credits {
             "Noto Sans Arabic (Google)", CreditKind.FONT, "SIL Open Font License 1.1",
             "https://fonts.google.com/noto/specimen/Noto+Sans+Arabic", R.string.about_use_sans,
         ),
+        // Bundled unmodified, as the Complex allows; the Mushaf pages' own fonts are downloaded, not bundled.
+        Credit(
+            "KFGQPC HAFS Uthmanic Script (King Fahd Glorious Quran Printing Complex)", CreditKind.FONT,
+            "KFGQPC licence: free to use and share unmodified",
+            "https://qurancomplex.gov.sa/", R.string.about_use_hafs,
+        ),
     )
 
     /** The credits of [kind], in list order. The adhan recordings are deliberately not credited, so there is no kind for them. */

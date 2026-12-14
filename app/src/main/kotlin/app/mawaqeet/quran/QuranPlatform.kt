@@ -31,6 +31,8 @@ class FileQuranFiles(val dir: File) : QuranFiles {
 
     override fun exists(name: String): Boolean = file(name).isFile
 
+    override fun size(name: String): Long = file(name).length()
+
     override fun delete(name: String) {
         file(name).delete()
     }

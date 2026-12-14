@@ -14,6 +14,7 @@ import app.mawaqeet.core.AdhkarAudioPack
 import app.mawaqeet.core.QuranLibrary
 import app.mawaqeet.quran.FileQuranFiles
 import app.mawaqeet.quran.QuranFoundationRemote
+import app.mawaqeet.quran.QuranDownloads
 import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.AdhkarCatalog
 import app.mawaqeet.core.CityDirectory
@@ -66,6 +67,9 @@ class MawaqeetApplication : Application() {
 
     /** The Madinah Mushaf on this phone (see [QuranLibrary]), kept in [quranFiles]. */
     val quran: QuranLibrary by lazy { QuranLibrary(quranRemoteOverride ?: QuranFoundationRemote(), quranFiles) }
+
+    /** The whole-Mushaf download (Settings → «تنزيلات القرآن», and the offer on first opening the Quran tab). */
+    val quranDownloads: QuranDownloads by lazy { QuranDownloads(this, quran, appScope) }
 
     /** Set before first use (tests) to stand in for Quran Foundation. */
     @Volatile

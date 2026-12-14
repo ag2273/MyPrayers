@@ -36,7 +36,8 @@ class CreditsTest {
             val words = font.removeSuffix(".ttf").split('_')
             assertTrue("$font is not credited", Credits.of(CreditKind.FONT).any { c -> words.all { it in c.name.lowercase() } })
         }
-        assertTrue(Credits.of(CreditKind.FONT).all { "Open Font License" in it.licence })
+        // Every font is openly licensed, or (the Quran's) shared unmodified as the King Fahd Complex allows.
+        assertTrue(Credits.of(CreditKind.FONT).all { "Open Font License" in it.licence || "unmodified" in it.licence })
         assertTrue(Credits.of(CreditKind.DATASET).any { it.name == "GeoNames" && it.licence == "CC BY 4.0" })
         assertTrue(Credits.of(CreditKind.DATASET).any { it.name == "Natural Earth" })
     }

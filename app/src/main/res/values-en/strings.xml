@@ -55,6 +55,7 @@
     <string name="about_use_natural_earth">Arabic city names</string>
     <string name="about_use_kufi">Arabic headings</string>
     <string name="about_use_sans">Arabic text</string>
+    <string name="about_use_hafs">The bismillah above each surah in the Mushaf</string>
 
     <string name="calculation_method">Calculation Method</string>
     <string name="asr_convention">Asr Convention</string>
@@ -775,6 +776,37 @@
     <string name="adhkar_audio_protected">The recordings are kept encrypted on your phone and play only in Mawaqeet.</string>
     <!-- Quran reader (#116) -->
     <string name="tab_quran">Quran</string>
+    <string name="quran_section">The Holy Quran</string>
+    <string name="quran_downloads_title">Quran downloads</string>
+    <string name="quran_downloads_used_summary">%1$s MB used</string>
+    <string name="quran_downloads_used">Space used</string>
+    <string name="quran_downloads_megabytes">%1$s MB</string>
+    <string name="quran_downloads_wifi_only">Download on Wi‑Fi only</string>
+    <string name="quran_downloads_wifi_only_summary">When off, mobile data may be used</string>
+    <string name="quran_downloads_mushaf_group">Mushaf</string>
+    <string name="quran_mushaf_name">Madinah Mushaf · Hafs</string>
+    <string name="quran_mushaf_detail">%1$s pages · %2$s MB</string>
+    <string name="quran_mushaf_partial">%1$s of %2$s pages on the phone</string>
+    <string name="quran_mushaf_ready">Downloaded</string>
+    <string name="quran_mushaf_download">Download</string>
+    <string name="quran_mushaf_download_named">Download %1$s</string>
+    <string name="quran_mushaf_continue">Continue</string>
+    <string name="quran_mushaf_stop">Stop</string>
+    <string name="quran_mushaf_retry">Try again</string>
+    <string name="quran_mushaf_delete_named">Delete %1$s</string>
+    <string name="quran_mushaf_downloading">Downloading… %1$s%%</string>
+    <string name="quran_mushaf_waiting">Waiting for the internet</string>
+    <string name="quran_mushaf_waiting_wifi">Waiting for Wi‑Fi</string>
+    <string name="quran_mushaf_failed">Couldn\'t download. Check the connection</string>
+    <string name="quran_mushaf_delete_title">Delete the Mushaf from this phone?</string>
+    <string name="quran_mushaf_delete_body">The downloaded pages are removed, and each page downloads again when you read it. Your last read page stays.</string>
+    <string name="quran_mushaf_delete_confirm">Delete</string>
+    <string name="quran_offer_title">Read the Mushaf offline</string>
+    <string name="quran_offer_body">We download every page of the Madinah Mushaf once, and then it all works without a connection.</string>
+    <string name="quran_offer_size">Approximate size</string>
+    <string name="quran_offer_download">Download the whole Mushaf</string>
+    <string name="quran_offer_later">Later, page by page as I read</string>
+    <string name="quran_offer_note">You can download or delete it any time in Settings, under Quran downloads.</string>
     <string name="quran_page_loading">Loading the page…</string>
     <string name="quran_page_unavailable_title">This page isn\'t downloaded yet</string>
     <string name="quran_page_unavailable_body">Connect to the internet to download it. It stays available offline after that.</string>

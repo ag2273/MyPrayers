@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -15,6 +16,62 @@ class QuranLibraryTest {
     private val library = QuranLibrary(site, files)
 
     private fun ready(page: Int): ReadyPage = assertIs<PageResult.Ready>(library.page(page)).ready
+
+    @Test
+    fun theWholeMushafDownloadsAndThenEveryPageOpensOffline() {
+        val heard = mutableListOf<MushafOnPhone>()
+        library.downloadMushaf(onPage = { heard += it })
+
+        val onPhone = library.onPhone()
+        assertTrue(onPhone.complete)
+        assertEquals(QuranIndex.PAGES, onPhone.pagesReady)
+        assertEquals(onPhone, heard.last())
+        assertEquals((1..QuranIndex.PAGES).toList(), site.fontCalls)
+        site.online = false
+        for (page in 1..QuranIndex.PAGES) assertIs<PageResult.Ready>(library.page(page), "page $page")
+    }
+
+    @Test
+    fun anInterruptedDownloadCarriesOnWithoutFetchingFinishedPagesAgain() {
+        library.page(5)
+        site.dropAtFont = 300
+        assertFailsWith<IOException> { library.downloadMushaf() }
+        assertEquals(299, library.onPhone().pagesReady)
+
+        site.dropAtFont = null
+        site.fontCalls.clear()
+        library.downloadMushaf()
+        assertEquals((300..QuranIndex.PAGES).toList(), site.fontCalls)
+        assertEquals(1, site.layoutCalls)
+        assertTrue(library.onPhone().complete)
+    }
+
+    @Test
+    fun aStoppedDownloadKeepsWhatItHas() {
+        var pages = 0
+        library.downloadMushaf(onPage = { pages = it.pagesReady }, keepGoing = { pages < 10 })
+        assertEquals(10, library.onPhone().pagesReady)
+        assertFalse(library.onPhone().complete)
+    }
+
+    @Test
+    fun deletingTheMushafFreesTheSpaceAndPagesComeBackOneByOne() {
+        library.downloadMushaf()
+        library.deleteMushaf()
+
+        assertEquals(MushafOnPhone(hasLayout = false, pagesReady = 0, bytes = 0), library.onPhone())
+        assertTrue(files.stored.isEmpty())
+        assertFalse(library.isOnPhone(1))
+        site.fontCalls.clear()
+        assertIs<PageResult.Ready>(library.page(7))
+        assertEquals(listOf(7), site.fontCalls)
+        assertEquals(1, library.onPhone().pagesReady)
+    }
+
+    @Test
+    fun theMushafSizeIsAboutTwoHundredAndTenMegabytes() {
+        assertTrue(QuranLibrary.MUSHAF_BYTES in 200_000_000L..220_000_000L)
+    }
 
     @Test
     fun anArabicPhoneKeepsEveryPageApart() {
@@ -183,6 +240,9 @@ class FakeQuranSite : QuranRemote {
     var layoutCalls = 0
     val fontCalls = mutableListOf<Int>()
 
+    /** The connection drops when this page's font is asked for. */
+    var dropAtFont: Int? = null
+
     private val pages: Map<Int, Map<Int, IntRange>> = resource("quran/mushaf-v2-pages.tsv").lines().filter { it.isNotBlank() }.associate { row ->
         val (page, list) = row.split('\t')
         page.toInt() to list.split(',').associate { part ->
@@ -219,7 +279,7 @@ class FakeQuranSite : QuranRemote {
     }
 
     override fun pageFont(page: Int): ByteArray {
-        if (!online) throw IOException("offline")
+        if (!online || page == dropAtFont) throw IOException("offline")
         fontCalls += page
         return fontOf(page)
     }
@@ -238,6 +298,8 @@ class InMemoryQuranFiles : QuranFiles {
     }
 
     override fun exists(name: String): Boolean = name in stored
+
+    override fun size(name: String): Long = stored[name]?.size?.toLong() ?: 0
 
     override fun delete(name: String) {
         stored.remove(name)

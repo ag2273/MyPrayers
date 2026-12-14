@@ -214,7 +214,15 @@ interface QuranFiles {
 
     fun exists(name: String): Boolean
 
+    /** The size of [name] in bytes, 0 when it isn't there. */
+    fun size(name: String): Long
+
     fun delete(name: String)
+}
+
+/** How much of the Mushaf is on the phone: the layout, and the fonts of [pagesReady] of the 604 pages. */
+data class MushafOnPhone(val hasLayout: Boolean, val pagesReady: Int, val bytes: Long) {
+    val complete: Boolean get() = hasLayout && pagesReady == QuranIndex.PAGES
 }
 
 /**
@@ -275,6 +283,52 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     fun versesOn(page: Int): List<VerseKey>? {
         val idx = loadIndex() ?: return null
         return idx[page]?.toSortedMap()?.flatMap { (s, r) -> r.map { VerseKey(s, it) } }
+    }
+
+    /** What of the Mushaf is on the phone now. */
+    fun onPhone(): MushafOnPhone {
+        val layout = loadIndex() != null
+        var ready = 0
+        var bytes = 0L
+        for (page in 1..QuranIndex.PAGES) {
+            val font = files.size(fontFile(page))
+            if (font > 0) ready++
+            bytes += font + files.size(pageFile(page))
+        }
+        return MushafOnPhone(layout, ready, bytes + files.size(INDEX))
+    }
+
+    /**
+     * Downloads the whole Mushaf: the layout, then every page font that isn't on the phone yet, so an interrupted
+     * download carries on where it stopped. [onPage] hears each page as it lands; [keepGoing] is asked between pages.
+     */
+    @Throws(IOException::class)
+    fun downloadMushaf(onPage: (MushafOnPhone) -> Unit = {}, keepGoing: () -> Boolean = { true }) {
+        ensureLayout()
+        var now = onPhone()
+        onPage(now)
+        for (page in 1..QuranIndex.PAGES) {
+            if (!keepGoing()) return
+            val font = fontFile(page)
+            if (files.exists(font)) continue
+            val bytes = remote.pageFont(page)
+            if (bytes.isEmpty()) throw IOException("Empty font for page $page")
+            files.write(font, bytes)
+            now = now.copy(pagesReady = now.pagesReady + 1, bytes = now.bytes + bytes.size)
+            onPage(now)
+        }
+    }
+
+    /** Removes every downloaded page and the layout; pages download again one by one as they are read. */
+    fun deleteMushaf() {
+        synchronized(layoutLock) {
+            files.delete(INDEX)
+            index = null
+            for (page in 1..QuranIndex.PAGES) {
+                files.delete(fontFile(page))
+                files.delete(pageFile(page))
+            }
+        }
     }
 
     /** Whether [page] opens without internet. */
@@ -358,13 +412,19 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         return parsed
     }
 
-    private companion object {
-        const val LINES = 15
-        const val INDEX = "layout/index.tsv"
+    companion object {
+        /**
+         * The whole Mushaf on the phone, in bytes: the 604 QCF V2 page fonts (208,121,760 bytes, measured
+         * 2026-12-14) and the layout files written from Content Sync (about 1.4 MB).
+         */
+        const val MUSHAF_BYTES: Long = 208_121_760L + 1_364_569L
+
+        private const val LINES = 15
+        private const val INDEX = "layout/index.tsv"
 
         // Built by hand, not with format(): on an Arabic phone format() writes Arabic digits.
-        fun pageFile(page: Int) = "layout/p" + page.toString().padStart(3, '0') + ".tsv"
+        private fun pageFile(page: Int) = "layout/p" + page.toString().padStart(3, '0') + ".tsv"
 
-        fun fontFile(page: Int) = "fonts/v2/p" + page.toString().padStart(3, '0') + ".ttf"
+        private fun fontFile(page: Int) = "fonts/v2/p" + page.toString().padStart(3, '0') + ".ttf"
     }
 }

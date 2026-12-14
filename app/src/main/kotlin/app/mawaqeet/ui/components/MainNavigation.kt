@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
 import app.mawaqeet.R
 import app.mawaqeet.ui.theme.LocalSkin
@@ -136,11 +137,15 @@ private fun FloatingTabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                     tint = if (on) colors.primary else colors.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
+                // Five tabs share the bar: at the largest text sizes a long label («الإعدادات») steps down to fit on one line.
+                val label = MaterialTheme.typography.labelMedium
                 Text(
                     stringResource(tab.label),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = label,
                     color = if (on) colors.onSurface else colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = label.fontSize, stepSize = 0.5.sp),
                 )
             }
         }

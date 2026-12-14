@@ -42,6 +42,8 @@ class QuranTabTest {
     private fun useSite(site: QuranRemote, lastRead: Int = 1) {
         // The settings store outlives a test in this process, so each test sets where reading stopped.
         runBlocking { app.settings.setLastReadPage(lastRead) }
+        // The whole-Mushaf offer has its own tests (QuranDownloadsTest).
+        app.getSharedPreferences("quran_downloads", 0).edit().putBoolean("offer_answered", true).commit()
         app.quranRemoteOverride = site
     }
 
