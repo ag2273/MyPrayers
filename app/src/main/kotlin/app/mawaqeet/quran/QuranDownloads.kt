@@ -11,6 +11,9 @@ import androidx.work.WorkerParameters
 import app.mawaqeet.MawaqeetApplication
 import app.mawaqeet.core.MushafOnPhone
 import app.mawaqeet.core.QuranLibrary
+import app.mawaqeet.core.StudyBook
+import app.mawaqeet.core.StudyBooks
+import androidx.work.workDataOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +40,11 @@ data class MushafDownloadState(val onPhone: MushafOnPhone?, val phase: Phase) {
     val active: Boolean get() = phase == Phase.WAITING || phase == Phase.DOWNLOADING
 }
 
+/** Where an optional Study Book pack (#121) stands: on the phone (taking [bytes]) or not, and its download. */
+data class PackState(val onPhone: Boolean, val bytes: Long, val phase: MushafDownloadState.Phase = MushafDownloadState.Phase.IDLE) {
+    val active: Boolean get() = phase == MushafDownloadState.Phase.WAITING || phase == MushafDownloadState.Phase.DOWNLOADING
+}
+
 /**
  * The whole-Mushaf download: start (queued until a network the reader allows is up), stop, delete, and its state.
  * One per process, from [MawaqeetApplication.quranDownloads]. Reading still fetches single pages on demand whatever
@@ -59,6 +67,11 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
 
     val totalBytes: Long = QuranLibrary.MUSHAF_BYTES
 
+    private val _packs = MutableStateFlow<Map<String, PackState>>(emptyMap())
+
+    /** The optional Study Books by [StudyBook.key]; empty until the first look at the phone's files. */
+    val packs: StateFlow<Map<String, PackState>> = _packs.asStateFlow()
+
     init {
         refresh()
     }
@@ -68,8 +81,50 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
         scope.launch {
             val onPhone = library.onPhone()
             _state.update { it.copy(onPhone = onPhone) }
+            val looked = StudyBooks.optional.associate { it.key to (library.hasBook(it) to library.bookBytes(it)) }
+            _packs.update { now ->
+                looked.mapValues { (key, found) ->
+                    PackState(found.first, found.second, now[key]?.phase ?: MushafDownloadState.Phase.IDLE)
+                }
+            }
         }
     }
+
+    private fun updatePack(book: StudyBook, change: (PackState) -> PackState) =
+        _packs.update { it + (book.key to change(it[book.key] ?: PackState(false, 0))) }
+
+    /** Queues the download of [book]; like the Mushaf, it runs when a network the reader allows is up. */
+    fun startPack(book: StudyBook) {
+        val request = OneTimeWorkRequestBuilder<QuranPackWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType(_prefs.value)).build())
+            .setInputData(workDataOf(QuranPackWorker.BOOK to book.key))
+            .addTag(PACK_WORK)
+            .build()
+        updatePack(book) { if (it.onPhone) it else it.copy(phase = MushafDownloadState.Phase.WAITING) }
+        WorkManager.getInstance(appContext).enqueueUniqueWork(packWork(book), ExistingWorkPolicy.REPLACE, request)
+    }
+
+    fun stopPack(book: StudyBook) {
+        WorkManager.getInstance(appContext).cancelUniqueWork(packWork(book))
+        updatePack(book) { it.copy(phase = MushafDownloadState.Phase.IDLE) }
+    }
+
+    fun deletePack(book: StudyBook) {
+        WorkManager.getInstance(appContext).cancelUniqueWork(packWork(book))
+        scope.launch {
+            library.deleteBook(book)
+            updatePack(book) { PackState(false, 0) }
+        }
+    }
+
+    /** Downloads [book] in the worker. */
+    internal fun runPack(book: StudyBook) {
+        updatePack(book) { it.copy(phase = MushafDownloadState.Phase.DOWNLOADING) }
+        library.ensureBook(book)
+        updatePack(book) { PackState(true, library.bookBytes(book)) }
+    }
+
+    internal fun markPack(book: StudyBook, phase: MushafDownloadState.Phase) = updatePack(book) { it.copy(phase = phase) }
 
     fun updatePrefs(change: (QuranDownloadPrefs) -> QuranDownloadPrefs) {
         val before = _prefs.value
@@ -80,7 +135,10 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
             .apply()
         _prefs.value = next
         // A waiting download follows the new network rule.
-        if (next.wifiOnly != before.wifiOnly && _state.value.active) start()
+        if (next.wifiOnly != before.wifiOnly) {
+            if (_state.value.active) start()
+            _packs.value.filterValues { it.active }.keys.mapNotNull(StudyBooks::byKey).forEach(::startPack)
+        }
     }
 
     /** Queues the download of what is missing; it runs when a network allowed by [QuranDownloadPrefs.wifiOnly] is up. */
@@ -130,6 +188,9 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
         private const val KEY_WIFI_ONLY = "wifi_only"
         private const val KEY_OFFER_ANSWERED = "offer_answered"
         const val WORK = "quran-mushaf-download"
+        const val PACK_WORK = "quran-pack-download"
+
+        fun packWork(book: StudyBook) = "$PACK_WORK-${book.key}"
 
         fun networkType(prefs: QuranDownloadPrefs): NetworkType = if (prefs.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
     }
@@ -150,5 +211,29 @@ class QuranDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
                 Result.failure()
             }
         }
+    }
+}
+
+/** Downloads one optional Study Book pack; a network failure retries later, a few times at most. */
+class QuranPackWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val book = inputData.getString(BOOK)?.let(StudyBooks::byKey) ?: return Result.failure()
+        val downloads = (applicationContext as MawaqeetApplication).quranDownloads
+        return try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { downloads.runPack(book) }
+            Result.success()
+        } catch (e: IOException) {
+            if (runAttemptCount < 4) {
+                downloads.markPack(book, MushafDownloadState.Phase.WAITING)
+                Result.retry()
+            } else {
+                downloads.markPack(book, MushafDownloadState.Phase.FAILED)
+                Result.failure()
+            }
+        }
+    }
+
+    companion object {
+        const val BOOK = "book"
     }
 }

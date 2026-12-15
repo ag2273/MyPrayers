@@ -79,4 +79,32 @@ class QuranFoundationRemoteTest {
             records,
         )
     }
+
+    @Test
+    fun `a translation drops its footnote marks`() {
+        val json = """
+            {"translations":[
+              {"resource_id":20,"verse_key":"1:1","text":"In the name of Allah<sup foot_note=1>1</sup>, the Merciful."},
+              {"resource_id":20,"verse_key":"2:1","text":null},
+              {"resource_id":20,"verse_key":"115:1","text":"nowhere"}
+             ],"meta":{"translation_name":"Saheeh International"}}
+        """.trimIndent()
+        val records = mutableListOf<StudyRecord>()
+        QuranFoundationRemote.readTranslation(json.byteInputStream(), records::add)
+        assertEquals(listOf(StudyRecord(VerseKey(1, 1), "In the name of Allah, the Merciful.")), records)
+    }
+
+    @Test
+    fun `a study entry's parts are read in the book's page order`() {
+        val json = """
+            {"ayahs":[{"surah":2,"ayah":1,"content":[
+              {"text":"third","part":1,"page":12},
+              {"text":"first","part":1,"page":11},
+              {"text":"second","part":2,"page":11}
+            ]}]}
+        """.trimIndent()
+        val records = mutableListOf<StudyRecord>()
+        QuranFoundationRemote.readStudyDump(json.byteInputStream(), records::add)
+        assertEquals(listOf(StudyRecord(VerseKey(2, 1), "first\n\nsecond\n\nthird")), records)
+    }
 }

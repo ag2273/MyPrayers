@@ -36,6 +36,7 @@ import app.mawaqeet.core.PaperColour
 import app.mawaqeet.core.QuranDisplay
 import app.mawaqeet.core.QuranNight
 import app.mawaqeet.core.StudyBooks
+import app.mawaqeet.core.StudyKind
 import app.mawaqeet.ui.LocalDisplayFormatter
 import app.mawaqeet.ui.adhkar.megabytes
 import app.mawaqeet.ui.components.Card
@@ -127,7 +128,7 @@ fun ColumnScope.QuranSettingsPage(onOpenDownloads: () -> Unit) {
     Card {
         val arabic = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar"
         Column(Modifier.selectableGroup().padding(vertical = 4.dp)) {
-            StudyBooks.all.forEach { book ->
+            StudyBooks.of(StudyKind.TAFSIR).forEach { book ->
                 ChoiceRow(book.name(arabic), book.author(arabic), selected = book.id == display.defaultTafsir) {
                     scope.launch { settings.setQuranDefaultTafsir(book.id) }
                 }

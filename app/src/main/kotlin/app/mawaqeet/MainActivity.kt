@@ -70,6 +70,7 @@ import app.mawaqeet.ui.home.ContinueReading
 import app.mawaqeet.quran.ContinueReadingShortcut
 import app.mawaqeet.ui.quran.QuranVerseSheet
 import app.mawaqeet.ui.quran.libraryStudy
+import app.mawaqeet.ui.quran.StudyPacks
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.mawaqeet.ui.quran.QuranPages
 import app.mawaqeet.ui.quran.QuranToolsBar
@@ -695,8 +696,11 @@ class MainActivity : AppCompatActivity() {
                             val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }
                             quranSelected?.let { verse ->
                                 val study = remember { libraryStudy(app.quran) }
+                                val packStates by app.quranDownloads.packs.collectAsState()
+                                val downloadPrefs by app.quranDownloads.prefs.collectAsState()
                                 QuranVerseSheet(
                                     verse, study, quranDisplay.defaultTafsir,
+                                    packs = StudyPacks(packStates, downloadPrefs.wifiOnly, app.quranDownloads::startPack),
                                     onVerse = { quranSelected = it },
                                     onDismiss = { quranSelected = null },
                                 )

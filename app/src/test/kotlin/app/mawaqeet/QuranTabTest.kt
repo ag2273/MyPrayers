@@ -18,6 +18,9 @@ import app.mawaqeet.core.MushafRecord
 import app.mawaqeet.core.QuranIndex
 import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.TextRecord
+import app.mawaqeet.core.StudyBook
+import app.mawaqeet.core.StudyBooks
+import app.mawaqeet.core.StudyKind
 import app.mawaqeet.core.StudyRecord
 import app.mawaqeet.core.VerseKey
 import kotlinx.coroutines.flow.first
@@ -178,12 +181,27 @@ class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
         return font
     }
 
-    /** A made-up tafsir: «تفسير الآية n», with Al-Fatihah 6 and 7 explained together. */
-    override fun studyBook(book: Int, sink: (StudyRecord) -> Unit) {
+    /** The Study Books fetched so far, by key. */
+    val booksFetched = mutableListOf<String>()
+
+    /**
+     * Made-up Study Books. Al-Muyassar: «تفسير الآية n», with Al-Fatihah 6 and 7 explained together; other tafsir and
+     * rulings books put their name first; asbab al-nuzul has a narration for Al-Fatihah 1 only; the translation is English.
+     */
+    override fun studyBook(book: StudyBook, sink: (StudyRecord) -> Unit) {
         if (!online) throw IOException("offline")
+        booksFetched += book.key
         for (id in 1..QuranIndex.VERSES) {
             val verse = QuranIndex.verseOf(id)
-            sink(StudyRecord(verse, if (verse.surah == 1 && verse.ayah >= 6) "تفسير الآيتين" else "تفسير الآية ${verse.ayah}"))
+            val text = when (book.kind) {
+                StudyKind.ASBAB -> if (verse == VerseKey(1, 1)) "سبب نزول الآية الأولى" else null
+                StudyKind.TRANSLATION -> "Meaning of verse ${verse.ayah}"
+                else -> {
+                    val base = if (verse.surah == 1 && verse.ayah >= 6) "تفسير الآيتين" else "تفسير الآية ${verse.ayah}"
+                    if (book == StudyBooks.MUYASSAR) base else "${book.nameAr}: $base"
+                }
+            }
+            if (text != null) sink(StudyRecord(verse, text))
         }
     }
 

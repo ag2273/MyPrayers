@@ -10,7 +10,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import app.mawaqeet.core.StudyBooks
+import app.mawaqeet.quran.QuranDownloads
+import org.junit.Assert.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -18,7 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The verse sheet (#120): a long press on a verse, its tafsir, copy and share. */
+/** The verse sheet (#120, #121): a long press on a verse, its tafsir, asbab al-nuzul and rulings, copy and share. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "ar")
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
@@ -39,6 +44,7 @@ class QuranVerseTest {
             app.settings.setQuranDefaultTafsir(StudyBooks.MUYASSAR.id)
         }
         app.getSharedPreferences("quran_downloads", 0).edit().putBoolean("offer_answered", true).commit()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
         app.quranRemoteOverride = SyntheticMushaf()
         compose.onNode(hasText("القرآن") and hasClickAction()).performClick()
         waitFor(page1)
@@ -75,8 +81,55 @@ class QuranVerseTest {
     fun `copy gives the verse with its surah and number`() {
         openVerse(1)
         waitFor(hasText("بسم الله الرحمن الرحيم"))
+        compose.onNode(hasText("نسخ ومشاركة") and hasClickAction()).performClick()
+        waitFor(hasText("نسخ") and hasClickAction())
         compose.onNode(hasText("نسخ") and hasClickAction()).performClick()
         val clip = app.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
         assertEquals("﴿بسم الله الرحمن الرحيم﴾ [الفاتحة: ١]", clip)
+    }
+
+    private fun downloaded(vararg books: app.mawaqeet.core.StudyBook) {
+        // The packs as the download worker leaves them.
+        books.forEach { app.quranDownloads.runPack(it) }
+    }
+
+    @Test
+    fun `asbab al-nuzul offers its download, then shows the narration or says there is none`() {
+        openVerse(1)
+        compose.onNode(hasText("أسباب النزول") and hasClickAction()).performClick()
+        waitFor(hasText("كتاب أسباب النزول غير محمّل بعد", substring = true))
+        compose.onNodeWithContentDescription("تنزيل أسباب النزول").performClick()
+        compose.waitUntil(5_000) {
+            WorkManager.getInstance(app).getWorkInfosForUniqueWork(QuranDownloads.packWork(StudyBooks.WAHIDI)).get().isNotEmpty()
+        }
+
+        downloaded(StudyBooks.WAHIDI)
+        waitFor(hasText("سبب نزول الآية الأولى"))
+        compose.onNode(hasText("الآية التالية") and hasClickAction()).performClick()
+        waitFor(hasText("لا توجد رواية في سبب نزول هذه الآية."))
+    }
+
+    @Test
+    fun `rulings show each downloaded book with the others still to download`() {
+        openVerse(2)
+        downloaded(StudyBooks.QURTUBI)
+        compose.onNode(hasText("الأحكام") and hasClickAction()).performClick()
+        waitFor(hasText("الجامع لأحكام القرآن: تفسير الآية 2"))
+        compose.onNode(hasText("كتب أخرى") and hasClickAction()).performClick()
+        waitFor(hasText("أحكام القرآن"))
+        compose.onNodeWithContentDescription("تنزيل أحكام القرآن").assertExists()
+    }
+
+    @Test
+    fun `a downloaded tafsir and the English meanings join al-Muyassar`() {
+        openVerse(3)
+        downloaded(StudyBooks.SAADI, StudyBooks.SAHEEH)
+        compose.onNode(hasText("التفسير") and hasClickAction()).performClick()
+        waitFor(hasText("تفسير الآية 3"))
+        compose.onNode(hasText("تفسير السعدي") and hasClickAction()).performClick()
+        waitFor(hasText("تفسير السعدي: تفسير الآية 3"))
+        compose.onNode(hasText("صحيح إنترناشونال (إنجليزي)") and hasClickAction()).performClick()
+        waitFor(hasText("Meaning of verse 3"))
+        assertTrue(app.quran.hasBook(StudyBooks.SAHEEH))
     }
 }

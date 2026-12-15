@@ -7,13 +7,17 @@ import app.mawaqeet.core.QuranFiles
 import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.TextRecord
 import app.mawaqeet.core.QuranIndex
+import app.mawaqeet.core.StudyBook
 import app.mawaqeet.core.StudyRecord
+import app.mawaqeet.core.StudySource
 import app.mawaqeet.core.VerseKey
 import java.util.zip.GZIPInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -40,6 +44,31 @@ class FileQuranFiles(val dir: File) : QuranFiles {
 
     override fun delete(name: String) {
         file(name).delete()
+    }
+
+    override fun writeStream(name: String, fill: (OutputStream) -> Unit) {
+        val target = file(name)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        try {
+            tmp.outputStream().buffered().use(fill)
+        } catch (e: Throwable) {
+            tmp.delete()
+            throw e
+        }
+        if (!tmp.renameTo(target)) {
+            tmp.delete()
+            throw IOException("Can't save $name")
+        }
+    }
+
+    override fun readRange(name: String, offset: Long, length: Int): ByteArray? {
+        val f = file(name)
+        if (!f.isFile || offset < 0 || offset + length > f.length()) return null
+        return RandomAccessFile(f, "r").use { raf ->
+            raf.seek(offset)
+            ByteArray(length).also { raf.readFully(it) }
+        }
     }
 }
 
@@ -78,8 +107,16 @@ class QuranFoundationRemote(
         open(t.apiBase.trimEnd('/') + "/resources/snapshots/quran_core/1", t).use { readQuranCore(it, sink) }
     }
 
-    override fun studyBook(book: Int, sink: (StudyRecord) -> Unit) =
-        open("${studyBase.trimEnd('/')}/tafsir-book-$book.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
+    override fun studyBook(book: StudyBook, sink: (StudyRecord) -> Unit) = when (book.source) {
+        StudySource.QURANPEDIA_TAFSIR ->
+            open("${studyBase.trimEnd('/')}/tafsir-book-${book.id}.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
+        StudySource.QURANPEDIA_ASBAB ->
+            open("${studyBase.trimEnd('/')}/asbab-book-${book.id}.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
+        StudySource.QF_TRANSLATION -> {
+            val t = token()
+            open(t.apiBase.trimEnd('/') + "/quran/translations/${book.id}?fields=verse_key", t).use { readTranslation(it, sink) }
+        }
+    }
 
     override fun pageFont(page: Int): ByteArray = open("${fontBase.trimEnd('/')}/p$page.ttf").use { it.readBytes() }
 
@@ -149,7 +186,8 @@ class QuranFoundationRemote(
                     while (r.hasNext()) {
                         var surah = 0
                         var ayah = 0
-                        val parts = mutableListOf<String>()
+                        // Each part's place in the printed book (page, then part), to read them in the book's order.
+                        val parts = mutableListOf<Triple<Int, Int, String>>()
                         r.beginObject()
                         while (r.hasNext()) {
                             when (r.nextName()) {
@@ -158,11 +196,21 @@ class QuranFoundationRemote(
                                 "content" -> {
                                     r.beginArray()
                                     while (r.hasNext()) {
+                                        var text: String? = null
+                                        var page = 0
+                                        var part = 0
                                         r.beginObject()
                                         while (r.hasNext()) {
-                                            if (r.nextName() == "text" && r.peek() == JsonToken.STRING) parts += r.nextString() else r.skipValue()
+                                            val name = r.nextName()
+                                            when {
+                                                name == "text" && r.peek() == JsonToken.STRING -> text = r.nextString()
+                                                name == "page" && r.peek() == JsonToken.NUMBER -> page = r.nextInt()
+                                                name == "part" && r.peek() == JsonToken.NUMBER -> part = r.nextInt()
+                                                else -> r.skipValue()
+                                            }
                                         }
                                         r.endObject()
+                                        text?.let { parts += Triple(page, part, it) }
                                     }
                                     r.endArray()
                                 }
@@ -170,10 +218,52 @@ class QuranFoundationRemote(
                             }
                         }
                         r.endObject()
-                        val text = parts.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+                        val text = parts.sortedWith(compareBy({ it.first }, { it.second }))
+                            .map { it.third.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
                         if (surah in 1..QuranIndex.SURAHS && ayah in 1..QuranIndex.versesIn(surah) && text.isNotEmpty()) {
                             sink(StudyRecord(VerseKey(surah, ayah), text))
                         }
+                    }
+                    r.endArray()
+                }
+                r.endObject()
+            }
+        }
+
+        private val footnotes = Regex("(?is)<sup[^>]*>.*?</sup>")
+
+        /**
+         * Reads a Quran Foundation translation (`quran/translations/{id}`), one record per verse, without the footnote
+         * marks the text carries.
+         */
+        fun readTranslation(input: InputStream, sink: (StudyRecord) -> Unit) {
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() != "translations") {
+                        r.skipValue()
+                        continue
+                    }
+                    r.beginArray()
+                    while (r.hasNext()) {
+                        var key: String? = null
+                        var text: String? = null
+                        r.beginObject()
+                        while (r.hasNext()) {
+                            when (r.nextName()) {
+                                "verse_key" -> key = r.nextString()
+                                "text" -> if (r.peek() == JsonToken.STRING) text = r.nextString() else r.skipValue()
+                                else -> r.skipValue()
+                            }
+                        }
+                        r.endObject()
+                        val verse = key?.split(':')?.takeIf { it.size == 2 }?.let { (s, a) ->
+                            val surah = s.toIntOrNull() ?: 0
+                            val ayah = a.toIntOrNull() ?: 0
+                            if (surah in 1..QuranIndex.SURAHS && ayah in 1..QuranIndex.versesIn(surah)) VerseKey(surah, ayah) else null
+                        }
+                        val clean = text?.let { footnotes.replace(it, "").trim() }
+                        if (verse != null && !clean.isNullOrEmpty()) sink(StudyRecord(verse, clean))
                     }
                     r.endArray()
                 }

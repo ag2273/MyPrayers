@@ -17,6 +17,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.mawaqeet.core.DigitStyle
 import app.mawaqeet.core.PageResult
 import app.mawaqeet.core.QuranIndex
+import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.quran.QuranDownloads
 import app.mawaqeet.ui.ProvideDisplayFormatter
 import app.mawaqeet.ui.quran.QuranDownloadsPage
@@ -72,7 +73,7 @@ class QuranDownloadsTest {
     fun `the first visit offers the whole Mushaf with its size, and Later answers it for good`() {
         openQuranTab()
         waitForText("اقرأ المصحف دون إنترنت")
-        compose.onNodeWithText("٢١٤٫٧ ميجابايت").assertExists()
+        compose.onNodeWithText("٢١٤٫٣ ميجابايت").assertExists()
 
         compose.onNodeWithText("لاحقًا، أثناء القراءة صفحة بصفحة").performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("اقرأ المصحف دون إنترنت")).fetchSemanticsNodes().isEmpty() }
@@ -162,5 +163,24 @@ class QuranDownloadsPageTest {
         compose.onNodeWithText("إيقاف").performClick()
         compose.waitUntil(5_000) { !app.quranDownloads.state.value.active }
         assertEquals(1, app.quran.onPhone().pagesReady)
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `an optional book downloads on its own, shows its size, and deletes`() {
+        showPage()
+        waitForText("تفسير السعدي")
+        compose.onNodeWithText("أسباب النزول والأحكام").assertExists()
+        compose.onNodeWithContentDescription("تنزيل تفسير السعدي").performClick()
+        compose.waitUntil(5_000) {
+            WorkManager.getInstance(app).getWorkInfosForUniqueWork(QuranDownloads.packWork(StudyBooks.SAADI)).get().isNotEmpty()
+        }
+        waitForText("ينتظر شبكة Wi‑Fi")
+
+        app.quranDownloads.runPack(StudyBooks.SAADI)
+        compose.onNodeWithContentDescription("حذف تفسير السعدي").performClick()
+        compose.onNodeWithText("حذف").performClick()
+        compose.waitUntil(10_000) { app.quranDownloads.packs.value[StudyBooks.SAADI.key]?.onPhone == false }
+        assertFalse(app.quran.hasBook(StudyBooks.SAADI))
     }
 }

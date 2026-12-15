@@ -46,6 +46,11 @@ import app.mawaqeet.MawaqeetApplication
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.remember
 import app.mawaqeet.core.QuranIndex
+import app.mawaqeet.core.StudyBook
+import app.mawaqeet.core.StudyBooks
+import app.mawaqeet.core.StudyKind
+import app.mawaqeet.quran.PackState
+import androidx.compose.ui.platform.LocalConfiguration
 import app.mawaqeet.quran.MushafDownloadState
 import app.mawaqeet.quran.QuranDownloads
 import app.mawaqeet.ui.LocalDisplayFormatter
@@ -154,7 +159,8 @@ fun ColumnScope.QuranDownloadsPage(downloads: QuranDownloads) {
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    val used = state.onPhone?.bytes ?: 0L
+    val packs by downloads.packs.collectAsState()
+    val used = (state.onPhone?.bytes ?: 0L) + packs.values.sumOf { it.bytes }
     Card {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -162,7 +168,7 @@ fun ColumnScope.QuranDownloadsPage(downloads: QuranDownloads) {
                 Text(stringResource(R.string.quran_downloads_megabytes, format.megabytes(used)), style = MaterialTheme.typography.titleSmall)
             }
             LinearProgressIndicator(
-                progress = { (used.toFloat() / downloads.totalBytes).coerceIn(0f, 1f) },
+                progress = { (used.toFloat() / maxOf(downloads.totalBytes, used)).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),
                 drawStopIndicator = {},
             )
@@ -231,6 +237,72 @@ fun ColumnScope.QuranDownloadsPage(downloads: QuranDownloads) {
                         contentDescription = stringResource(R.string.quran_mushaf_delete_named, name),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+    }
+
+    SectionTitle(stringResource(R.string.quran_downloads_tafsir_group))
+    PackGroup(StudyBooks.optional.filter { it.kind == StudyKind.TAFSIR || it.kind == StudyKind.TRANSLATION }, packs, prefs.wifiOnly, downloads)
+    SectionTitle(stringResource(R.string.quran_downloads_study_group))
+    PackGroup(StudyBooks.optional.filter { it.kind == StudyKind.ASBAB || it.kind == StudyKind.AHKAM }, packs, prefs.wifiOnly, downloads)
+}
+
+/** Optional Study Books, each with its size and download, stop or delete. */
+@Composable
+private fun PackGroup(books: List<StudyBook>, packs: Map<String, PackState>, wifiOnly: Boolean, downloads: QuranDownloads) {
+    val format = LocalDisplayFormatter.current
+    val arabic = LocalConfiguration.current.locales[0].language == "ar"
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    StudyBooks.byKey(deleting ?: "")?.let { book ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.quran_pack_delete_title, book.name(arabic))) },
+            text = { Text(stringResource(R.string.quran_pack_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    downloads.deletePack(book)
+                }) { Text(stringResource(R.string.quran_mushaf_delete_confirm), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    Card {
+        books.forEachIndexed { i, book ->
+            if (i > 0) RowDivider()
+            val pack = packs[book.key]
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(book.name(arabic), style = MaterialTheme.typography.titleMedium)
+                    val detail = when {
+                        pack?.phase == MushafDownloadState.Phase.DOWNLOADING -> stringResource(R.string.quran_pack_downloading)
+                        pack?.phase == MushafDownloadState.Phase.WAITING ->
+                            stringResource(if (wifiOnly) R.string.quran_mushaf_waiting_wifi else R.string.quran_mushaf_waiting)
+                        pack?.phase == MushafDownloadState.Phase.FAILED -> stringResource(R.string.quran_mushaf_failed)
+                        pack?.onPhone == true -> stringResource(R.string.quran_pack_detail, book.author(arabic), format.megabytes(pack.bytes))
+                        else -> stringResource(R.string.quran_pack_detail, book.author(arabic), format.megabytes(book.downloadBytes))
+                    }
+                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                when {
+                    pack?.active == true -> OutlinedButton(onClick = { downloads.stopPack(book) }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text(stringResource(R.string.quran_mushaf_stop))
+                    }
+                    pack?.onPhone == true -> IconButton(onClick = { deleting = book.key }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_trash),
+                            contentDescription = stringResource(R.string.quran_mushaf_delete_named, book.name(arabic)),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    pack != null -> FilledTonalIconButton(onClick = { downloads.startPack(book) }, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.ic_download), contentDescription = stringResource(R.string.quran_mushaf_download_named, book.name(arabic)))
+                    }
                 }
             }
         }

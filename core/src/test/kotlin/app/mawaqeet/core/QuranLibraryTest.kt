@@ -142,6 +142,67 @@ class QuranLibraryTest {
     }
 
     @Test
+    fun anOptionalPackIsDownloadedAndDeletedOnItsOwn() {
+        library.downloadMushaf()
+        assertFalse(library.hasBook(StudyBooks.SAADI))
+        assertNull(library.study(StudyBooks.SAADI, VerseKey(2, 2)))
+        library.ensureBook(StudyBooks.SAADI)
+        assertTrue(library.hasBook(StudyBooks.SAADI))
+        assertTrue(library.bookBytes(StudyBooks.SAADI) > 0)
+        site.online = false
+        assertEquals("tafsir of 2:2", assertNotNull(library.study(StudyBooks.SAADI, VerseKey(2, 2))).text)
+        library.deleteBook(StudyBooks.SAADI)
+        assertFalse(library.hasBook(StudyBooks.SAADI))
+        assertEquals(0, library.bookBytes(StudyBooks.SAADI))
+        assertNull(library.study(StudyBooks.SAADI, VerseKey(2, 2)))
+        assertNotNull(library.study(StudyBooks.MUYASSAR, VerseKey(2, 2)))
+    }
+
+    @Test
+    fun asbabAlNuzulHasNoEntryForAVerseWithoutANarration() {
+        library.ensureBook(StudyBooks.WAHIDI)
+        assertNull(library.study(StudyBooks.WAHIDI, VerseKey(2, 5)))
+        val entry = assertNotNull(library.study(StudyBooks.WAHIDI, VerseKey(2, 7)))
+        assertEquals(6..7, entry.verses)
+        assertEquals("narration\nof 2:6 & 2:7", entry.text)
+    }
+
+    @Test
+    fun aBrokenPackDownloadLeavesNothingBehind() {
+        site.failBookAfter = 3
+        assertFailsWith<IOException> { library.ensureBook(StudyBooks.IBN_KATHIR) }
+        assertFalse(library.hasBook(StudyBooks.IBN_KATHIR))
+        assertEquals(0, library.bookBytes(StudyBooks.IBN_KATHIR))
+        site.failBookAfter = null
+        library.ensureBook(StudyBooks.IBN_KATHIR)
+        assertEquals("tafsir of 1:1", assertNotNull(library.study(StudyBooks.IBN_KATHIR, VerseKey(1, 1))).text)
+    }
+
+    @Test
+    fun textExplainingSeveralVersesIsKeptOnce() {
+        library.ensureBook(StudyBooks.MUYASSAR)
+        val once = "tafsir of 2:3-5".toByteArray().size
+        val perVerse = (1..QuranIndex.VERSES).sumOf { id ->
+            val v = QuranIndex.verseOf(id)
+            when {
+                v.surah == 2 && v.ayah in 3..5 -> 0
+                v == VerseKey(1, 2) -> "first line\nsecond line \\ end".toByteArray().size
+                else -> "tafsir of $v".toByteArray().size
+            }
+        }
+        assertEquals((perVerse + once).toLong(), files.size("books/2012.txt"))
+    }
+
+    @Test
+    fun studyHtmlBecomesPlainParagraphs() {
+        assertEquals(
+            "Title\nline one & two\n\ncell a cell b",
+            StudyText.clean("<span class=\"x\">Title</span><br />\r\nline&nbsp;one &amp; two<br/><br/><br/><table><tr><td>cell a</td><td>cell b</td></tr></table>"),
+        )
+        assertEquals("﴿قال﴾", StudyText.clean("&#64831;قال&#xFD3E;"))
+    }
+
+    @Test
     fun theIndexOpensEachSurahJuzAndQuarterOnItsPage() {
         library.ensureLayout()
         assertEquals(1, library.surahPage(1))
@@ -382,10 +443,24 @@ class FakeQuranSite : QuranRemote {
     /** Every verse as made-up words, except Al-Baqarah 3 and 4, with their real text to search. */
     var bookCalls = 0
 
+    /** When set, a book download breaks after this many verses. */
+    var failBookAfter: Int? = null
+
     /** A made-up tafsir: one line per verse, except Al-Baqarah 3 to 5 explained together and a two-line entry at 1:2. */
-    override fun studyBook(book: Int, sink: (StudyRecord) -> Unit) {
+    override fun studyBook(book: StudyBook, sink: (StudyRecord) -> Unit) {
         bookCalls++
         if (!online) throw IOException("offline")
+        if (failBookAfter != null) {
+            // Hands over a few verses, then the connection drops.
+            repeat(failBookAfter!!) { sink(StudyRecord(QuranIndex.verseOf(it + 1), "partial $it")) }
+            throw IOException("dropped")
+        }
+        if (book.kind == StudyKind.ASBAB) {
+            // A narration for a few verses only, in HTML as Quranpedia gives it.
+            sink(StudyRecord(VerseKey(2, 6), "<span>narration</span><br />\r\nof 2:6 &amp; 2:7"))
+            sink(StudyRecord(VerseKey(2, 7), "<span>narration</span><br />\r\nof 2:6 &amp; 2:7"))
+            return
+        }
         for (id in 1..QuranIndex.VERSES) {
             val verse = QuranIndex.verseOf(id)
             val text = when {
