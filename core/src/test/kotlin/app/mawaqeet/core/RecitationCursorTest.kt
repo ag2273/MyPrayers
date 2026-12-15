@@ -86,4 +86,55 @@ class RecitationCursorTest {
         cursor.next()
         assertNull(cursor.repeat)
     }
+
+    private fun startOf(a: Int) = 3_000L + (a - 1) * 4_500L
+    private fun endOf(a: Int) = startOf(a) + 4_000L
+
+    @Test
+    fun eachVerseRepeatsItsTimesBeforeTheNextThenTheRangeRepeats() {
+        cursor.start(VerseKey(2, 3), RepeatRange(2, 3, 4, times = 2, verseTimes = 3))
+        // Verse 3 three times over.
+        assertEquals(RecitationStep.Seek(startOf(3)), cursor.position(endOf(3)))
+        assertEquals(2, cursor.verseRound)
+        assertEquals(RecitationStep.Seek(startOf(3)), cursor.position(endOf(3)))
+        assertEquals(3, cursor.verseRound)
+        // Then on to verse 4, also three times.
+        assertEquals(RecitationStep.Continue, cursor.position(endOf(3)))
+        assertEquals(VerseKey(2, 4), cursor.verse)
+        assertEquals(1, cursor.verseRound)
+        assertEquals(RecitationStep.Seek(startOf(4)), cursor.position(endOf(4)))
+        assertEquals(RecitationStep.Seek(startOf(4)), cursor.position(endOf(4)))
+        // The range's second time starts again at verse 3; after it, playback stops at verse 4.
+        assertEquals(RecitationStep.Seek(startOf(3)), cursor.position(endOf(4)))
+        assertEquals(2, cursor.round)
+        assertEquals(VerseKey(2, 3), cursor.verse)
+        repeat(2) { cursor.position(endOf(3)) }
+        cursor.position(endOf(3))
+        repeat(2) { cursor.position(endOf(4)) }
+        assertEquals(RecitationStep.Stop, cursor.position(endOf(4)))
+        assertEquals(VerseKey(2, 4), cursor.verse)
+    }
+
+    @Test
+    fun aRepeatCanWaitBeforeEachTimeOver() {
+        cursor.start(VerseKey(1, 2), RepeatRange(1, 2, 3, times = 2, verseTimes = 2, pauseMs = 2_000))
+        assertEquals(RecitationStep.Seek(startOf(2), pauseFirstMs = 2_000), cursor.position(endOf(2)))
+        cursor.position(endOf(2))
+        cursor.position(endOf(3))
+        assertEquals(RecitationStep.Seek(startOf(2), pauseFirstMs = 2_000), cursor.position(endOf(3)))
+    }
+
+    @Test
+    fun anEndlessRepeatNeverStopsOnItsOwn() {
+        cursor.start(VerseKey(1, 5), RepeatRange(1, 5, 5, times = RepeatRange.FOREVER))
+        repeat(500) { assertEquals(RecitationStep.Seek(startOf(5)), cursor.position(endOf(5))) }
+        assertEquals(501, cursor.round)
+    }
+
+    @Test
+    fun theRecordingsEndCountsAsTheLastVersesEnd() {
+        cursor.start(VerseKey(1, 7), RepeatRange(1, 7, 7, times = 2))
+        assertEquals(RecitationStep.Seek(startOf(7)), cursor.ended())
+        assertEquals(RecitationStep.Stop, cursor.ended())
+    }
 }

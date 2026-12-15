@@ -49,9 +49,10 @@ data class RecitationState(
     val verse: VerseKey? = null,
     /** The recording couldn't be had (no internet, or the source failed). */
     val failed: Boolean = false,
-    /** The range being repeated (#129) and which time through it this is. */
+    /** The range being repeated (#129), which time through it this is, and which time through the verse. */
     val repeat: RepeatRange? = null,
     val round: Int = 1,
+    val verseRound: Int = 1,
 )
 
 /**
@@ -75,6 +76,9 @@ class Recitation(
     private var controller: ListenableFuture<MediaController>? = null
     private var ticker: Job? = null
     private var opening: Job? = null
+
+    /** The silence between repeats (#129): the player is paused but recitation counts as playing. */
+    private var resting: Job? = null
 
     /** The player as the media session shows it: next and previous move by verse, stop ends recitation. */
     internal val sessionPlayer: Player by lazy {
@@ -108,7 +112,8 @@ class Recitation(
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _state.update { it.copy(playing = isPlaying, loading = if (isPlaying) false else it.loading) }
+            val rest = resting?.isActive == true
+            _state.update { it.copy(playing = isPlaying || rest, loading = if (isPlaying) false else it.loading) }
             if (isPlaying) tick() else ticker?.cancel()
         }
 
@@ -130,8 +135,18 @@ class Recitation(
         }
     }
 
+    /** Repeats [range] with the reciter under way (or the last one), from its first verse (#129). */
+    fun repeat(range: RepeatRange) = play(VerseKey(range.surah, range.from), _state.value.reciter, range)
+
+    /** Ends the repeat under way; recitation carries on from the verse being recited. */
+    fun endRepeat() {
+        cursor.endRepeat()
+        sync()
+    }
+
     /** Recites from [from] with [reciter]; with [range], repeats it (#129). */
     fun play(from: VerseKey, reciter: Reciter = _state.value.reciter, range: RepeatRange? = null) {
+        resting?.cancel()
         if (reciter != _state.value.reciter) cursor = RecitationCursor { surah -> library.chapterAudioIfKnown(reciter, surah) }
         _state.value = RecitationState(reciter = reciter, active = true, loading = true, surah = from.surah, verse = from, repeat = range)
         connect()
@@ -152,22 +167,41 @@ class Recitation(
     /** Pauses, or plays on from where it paused. */
     fun toggle() {
         val p = exo ?: return
-        if (p.isPlaying) {
+        if (resting?.isActive == true) {
+            // Paused during the silence between repeats: stay paused here.
+            resting?.cancel()
+            _state.update { it.copy(playing = false) }
+        } else if (p.isPlaying) {
             p.pause()
         } else if (_state.value.failed) {
-            _state.value.verse?.let { play(it) }
+            _state.value.verse?.let { play(it, range = _state.value.repeat) }
         } else {
             if (p.playbackState == Player.STATE_IDLE) p.prepare()
             p.play()
         }
     }
 
-    fun next() = apply(cursor.next())
+    fun next() {
+        wake()
+        apply(cursor.next())
+    }
 
-    fun previous() = apply(cursor.previous())
+    fun previous() {
+        wake()
+        apply(cursor.previous())
+    }
+
+    /** Skipping during the silence between repeats plays on at once. */
+    private fun wake() {
+        if (resting?.isActive != true) return
+        resting?.cancel()
+        resting = null
+        exo?.play()
+    }
 
     /** Stops recitation: the notification goes and the next play starts afresh. */
     fun stop() {
+        resting?.cancel()
         opening?.cancel()
         ticker?.cancel()
         exo?.let { it.stop(); it.clearMediaItems() }
@@ -186,14 +220,29 @@ class Recitation(
     private fun apply(step: RecitationStep) {
         when (step) {
             RecitationStep.Continue -> Unit
-            is RecitationStep.Seek -> exo?.seekTo(step.positionMs)
+            is RecitationStep.Seek -> exo?.let { p ->
+                p.seekTo(step.positionMs)
+                if (step.pauseFirstMs > 0 && p.isPlaying) {
+                    resting?.cancel()
+                    resting = scope.launch {
+                        delay(step.pauseFirstMs)
+                        resting = null
+                        p.play()
+                    }
+                    p.pause()
+                }
+            }
             is RecitationStep.Open -> open(step.surah, step.ayah)
             RecitationStep.Stop -> {
                 exo?.pause()
                 _state.update { it.copy(playing = false, repeat = null) }
             }
         }
-        _state.update { it.copy(surah = cursor.surah, verse = cursor.verse, repeat = cursor.repeat, round = cursor.round) }
+        sync()
+    }
+
+    private fun sync() = _state.update {
+        it.copy(surah = cursor.surah, verse = cursor.verse, repeat = cursor.repeat, round = cursor.round, verseRound = cursor.verseRound)
     }
 
     private fun open(surah: Int, ayah: Int) {

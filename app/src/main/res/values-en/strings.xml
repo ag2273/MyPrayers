@@ -903,7 +903,6 @@
     <string name="quran_recite_verse">%1$s · verse %2$s</string>
     <string name="quran_recite_surah">%1$s</string>
     <string name="quran_recite_failed">The recitation couldn\'t load. Check your connection, then tap play.</string>
-    <string name="quran_recite_repeat_round">%1$s · repeat %2$s of %3$s</string>
     <string name="quran_recite_play">Play</string>
     <string name="quran_recite_pause">Pause</string>
     <string name="quran_recite_next">Next verse</string>
@@ -982,4 +981,22 @@
     <string name="quran_reciter_style">Murattal recitation</string>
     <string name="quran_reciter_default_summary">Listening starts with this reciter; you can switch while listening from the player bar.</string>
     <string name="about_use_reciter">Murattal recitation with verse timings, through Quran Foundation</string>
+    <string name="quran_recite_repeat">Repeat</string>
+    <string name="quran_recite_repeat_on">Repeat on</string>
+    <string name="quran_recite_repeat_verse">Verse %1$s of %2$s</string>
+    <string name="quran_recite_repeat_range">Passage %1$s of %2$s</string>
+    <string name="quran_recite_repeat_forever">Repeating</string>
+    <string name="quran_repeat_title">Repeat</string>
+    <string name="quran_repeat_surah">Surah %1$s</string>
+    <string name="quran_repeat_from">From verse</string>
+    <string name="quran_repeat_to">To verse</string>
+    <string name="quran_repeat_earlier">%1$s: earlier verse</string>
+    <string name="quran_repeat_later">%1$s: later verse</string>
+    <string name="quran_repeat_verse_times">Repeat each verse</string>
+    <string name="quran_repeat_range_times">Repeat the whole passage</string>
+    <string name="quran_repeat_pause">Pause between repeats</string>
+    <string name="quran_repeat_pause_none">None</string>
+    <string name="quran_repeat_seconds">%1$s s</string>
+    <string name="quran_repeat_start">Start repeating</string>
+    <string name="quran_repeat_end">Stop repeating</string>
 </resources>

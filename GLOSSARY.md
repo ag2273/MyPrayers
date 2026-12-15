@@ -195,3 +195,7 @@ _Avoid_: Audio, playback, tilawa
 **Reciter**:
 The sheikh whose recording is played in a Recitation: al-Afasy, al-Husary or al-Sudais. The reader picks the one listening starts with in Settings → القرآن (al-Afasy until then, kept in the Backup File) and can switch for the recitation under way from the player bar, at the same verse.
 _Avoid_: Qari, voice, speaker
+
+**Repeat**:
+Playing one verse or a passage of one surah over during a Recitation, then stopping: each verse a chosen number of times before the next, the whole passage a chosen number of times (or without end), with an optional pause between times. Chosen from the player bar; nothing about it is counted or kept.
+_Avoid_: Loop, memorisation mode, hifz

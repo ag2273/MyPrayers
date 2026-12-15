@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.mawaqeet.core.Reciters
+import app.mawaqeet.core.RepeatRange
 import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.core.VerseKey
 import app.mawaqeet.quran.QuranDownloads
@@ -219,5 +220,30 @@ class QuranVerseTest {
         assertEquals(Reciters.HUSARY, runBlocking { app.settings.quranDisplay.first() }.reciter)
         app.recitation.stop()
         runBlocking { app.settings.setQuranReciter(Reciters.AFASY) }
+    }
+
+    @Test
+    fun `the player repeats the verse being recited as set, then the repeat can be ended`() {
+        openVerse(3)
+        app.recitationInBackground = false
+        compose.onNode(hasText("استمع من هنا") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { app.recitation.state.value.active }
+        waitFor(hasContentDescription("تكرار"))
+        compose.onNodeWithContentDescription("تكرار").performClick()
+        waitFor(hasText("ابدأ التكرار"))
+        // From and to start at the verse being recited; the passage ends one verse later, each verse 5 times, no pause.
+        compose.onNodeWithContentDescription("إلى الآية: الآية التالية").performClick()
+        compose.onNode(hasText("٥") and hasClickAction()).performClick()
+        compose.onNode(hasText("بدون") and hasClickAction()).performClick()
+        compose.onNode(hasText("ابدأ التكرار") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { app.recitation.state.value.repeat != null }
+        assertEquals(RepeatRange(1, 3, 4, times = 1, verseTimes = 5, pauseMs = 0), app.recitation.state.value.repeat)
+        assertEquals(VerseKey(1, 3), app.recitation.state.value.verse)
+
+        compose.onNodeWithContentDescription("تكرار").performClick()
+        compose.onNode(hasText("إلغاء التكرار") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { app.recitation.state.value.repeat == null }
+        assertTrue(app.recitation.state.value.active)
+        app.recitation.stop()
     }
 }

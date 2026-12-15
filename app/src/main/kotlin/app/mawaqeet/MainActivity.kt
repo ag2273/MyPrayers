@@ -70,6 +70,7 @@ import app.mawaqeet.core.VerseKey
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.navigationBarsPadding
 import app.mawaqeet.ui.quran.QuranRecitationBar
+import app.mawaqeet.ui.quran.QuranRepeatSheet
 import app.mawaqeet.ui.home.ContinueReading
 import app.mawaqeet.quran.ContinueReadingShortcut
 import app.mawaqeet.ui.quran.QuranVerseSheet
@@ -691,6 +692,7 @@ class MainActivity : AppCompatActivity() {
                             val openAt = quranPage.takeIf { it > 0 } ?: start
                             // Recitation (#126): its verse is marked, and the reader turns to its page as it goes.
                             val recitation by app.recitation.state.collectAsState()
+                            var quranRepeat by rememberSaveable { mutableStateOf(false) }
                             val recitingVerse = recitation.verse.takeIf { recitation.active }
                             // During a surah's basmala there is no verse yet: follow its first verse's page.
                             val follow = recitingVerse ?: recitation.surah?.takeIf { recitation.active }?.let { VerseKey(it, 1) }
@@ -761,6 +763,17 @@ class MainActivity : AppCompatActivity() {
                                     onStop = app.recitation::stop,
                                     modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                                     onReciter = app.recitation::switchReciter,
+                                    onRepeat = { quranRepeat = true },
+                                )
+                            }
+                            val repeatAt = recitation.verse ?: recitation.surah?.let { VerseKey(it, 1) }
+                            if (quranRepeat && recitation.active && repeatAt != null) {
+                                QuranRepeatSheet(
+                                    verse = repeatAt,
+                                    active = recitation.repeat,
+                                    onStart = { range -> quranRepeat = false; app.recitation.repeat(range) },
+                                    onEnd = { quranRepeat = false; app.recitation.endRepeat() },
+                                    onDismiss = { quranRepeat = false },
                                 )
                             }
                             val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }

@@ -967,7 +967,6 @@
     <string name="quran_recite_verse">%1$s · الآية %2$s</string>
     <string name="quran_recite_surah">%1$s</string>
     <string name="quran_recite_failed">تعذّر تحميل التلاوة. تحقّق من الاتصال ثم اضغط تشغيل.</string>
-    <string name="quran_recite_repeat_round">%1$s · التكرار %2$s من %3$s</string>
     <string name="quran_recite_play">تشغيل</string>
     <string name="quran_recite_pause">إيقاف مؤقت</string>
     <string name="quran_recite_next">الآية التالية</string>
@@ -1050,4 +1049,22 @@
     <string name="quran_reciter_style">تلاوة مرتّلة</string>
     <string name="quran_reciter_default_summary">يبدأ الاستماع بصوت هذا القارئ، ويمكن تغييره أثناء التلاوة من شريط الاستماع.</string>
     <string name="about_use_reciter">تلاوة مرتّلة مع توقيت الآيات، عبر Quran Foundation</string>
+    <string name="quran_recite_repeat">تكرار</string>
+    <string name="quran_recite_repeat_on">التكرار يعمل</string>
+    <string name="quran_recite_repeat_verse">الآية %1$s من %2$s</string>
+    <string name="quran_recite_repeat_range">المقطع %1$s من %2$s</string>
+    <string name="quran_recite_repeat_forever">تكرار مستمر</string>
+    <string name="quran_repeat_title">تكرار</string>
+    <string name="quran_repeat_surah">سورة %1$s</string>
+    <string name="quran_repeat_from">من الآية</string>
+    <string name="quran_repeat_to">إلى الآية</string>
+    <string name="quran_repeat_earlier">%1$s: الآية السابقة</string>
+    <string name="quran_repeat_later">%1$s: الآية التالية</string>
+    <string name="quran_repeat_verse_times">تكرار كل آية</string>
+    <string name="quran_repeat_range_times">تكرار المقطع كله</string>
+    <string name="quran_repeat_pause">مهلة بين التكرارات</string>
+    <string name="quran_repeat_pause_none">بدون</string>
+    <string name="quran_repeat_seconds">%1$s ث</string>
+    <string name="quran_repeat_start">ابدأ التكرار</string>
+    <string name="quran_repeat_end">إلغاء التكرار</string>
 </resources>

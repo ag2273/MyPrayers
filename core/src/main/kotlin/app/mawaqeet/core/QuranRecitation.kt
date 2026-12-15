@@ -46,13 +46,29 @@ data class ChapterAudio(val reciter: Reciter, val surah: Int, val url: String, v
     fun endOf(ayah: Int): Long? = verses.firstOrNull { it.ayah == ayah }?.toMs
 }
 
-/** One verse or a few verses of one surah played [times] times over, then playback stops (#129). Nothing is kept. */
-data class RepeatRange(val surah: Int, val from: Int, val to: Int, val times: Int) {
+/**
+ * One verse or a few verses of one surah played over, then playback stops (#129): each verse [verseTimes] times before
+ * the next, the whole range [times] times, waiting [pauseMs] before each time over. [FOREVER] repeats until the reader
+ * stops. Nothing about a repeat is kept.
+ */
+data class RepeatRange(
+    val surah: Int,
+    val from: Int,
+    val to: Int,
+    val times: Int,
+    val verseTimes: Int = 1,
+    val pauseMs: Long = 0,
+) {
     init {
-        require(from in 1..to && times >= 1) { "Bad repeat range" }
+        require(from in 1..to && times >= 1 && verseTimes >= 1 && pauseMs >= 0) { "Bad repeat range" }
     }
 
     fun contains(verse: VerseKey) = verse.surah == surah && verse.ayah in from..to
+
+    companion object {
+        /** Repeat until the reader stops. */
+        const val FOREVER = Int.MAX_VALUE
+    }
 }
 
 /** What the player should do next, as the [RecitationCursor] decides. */
@@ -66,8 +82,8 @@ sealed interface RecitationStep {
      */
     data class Open(val surah: Int, val ayah: Int = 1) : RecitationStep
 
-    /** Move to [positionMs] in the recording that is open. */
-    data class Seek(val positionMs: Long) : RecitationStep
+    /** Move to [positionMs] in the recording that is open, after a silence of [pauseFirstMs] (between repeats). */
+    data class Seek(val positionMs: Long, val pauseFirstMs: Long = 0) : RecitationStep
 
     /** Stop: the Quran's end, or the repeats are done. */
     data object Stop : RecitationStep
@@ -96,11 +112,16 @@ class RecitationCursor(private val audio: (surah: Int) -> ChapterAudio?) {
     var round: Int = 1
         private set
 
+    /** How many times the verse being repeated has been played, counting the one playing. */
+    var verseRound: Int = 1
+        private set
+
     /** Starts at [start]; with [range] (which must hold [start]), repeats it. */
     fun start(start: VerseKey, range: RepeatRange? = null): RecitationStep {
         require(range == null || range.contains(start)) { "The range must hold the first verse" }
         repeat = range
         round = 1
+        verseRound = 1
         verse = start
         surah = start.surah
         return RecitationStep.Open(start.surah, start.ayah)
@@ -112,8 +133,13 @@ class RecitationCursor(private val audio: (surah: Int) -> ChapterAudio?) {
         val chapter = audio(open) ?: return RecitationStep.Continue
         val r = repeat
         if (r != null) {
-            val end = chapter.endOf(r.to)
-            if (end != null && positionMs >= end) return endOfRange(chapter, r)
+            // In a repeat the cursor moves verse by verse itself, so a verse can be heard again before the next.
+            while (true) {
+                val at = verse ?: VerseKey(r.surah, r.from).also { verse = it }
+                val end = chapter.endOf(at.ayah) ?: return RecitationStep.Continue
+                if (positionMs < end) return RecitationStep.Continue
+                versePlayed(chapter, r, at)?.let { return it }
+            }
         }
         verse = chapter.verseAt(positionMs)?.let { VerseKey(open, it) }
         return RecitationStep.Continue
@@ -122,7 +148,15 @@ class RecitationCursor(private val audio: (surah: Int) -> ChapterAudio?) {
     /** The open surah's recording played to its end. */
     fun ended(): RecitationStep {
         val open = surah ?: return RecitationStep.Stop
-        repeat?.let { r -> audio(open)?.let { return endOfRange(it, r) } }
+        repeat?.let { r ->
+            audio(open)?.let { chapter ->
+                // The recording's end is the end of whatever verses are left in the range.
+                while (true) {
+                    val at = verse ?: VerseKey(r.surah, r.from)
+                    versePlayed(chapter, r, at)?.let { return it }
+                }
+            }
+        }
         if (open == QuranIndex.SURAHS) {
             verse = null
             return RecitationStep.Stop
@@ -130,6 +164,21 @@ class RecitationCursor(private val audio: (surah: Int) -> ChapterAudio?) {
         surah = open + 1
         verse = null
         return RecitationStep.Open(open + 1)
+    }
+
+    /**
+     * Verse [at] of the range was just heard to its end: hear it again, move to the next verse (null: carry on
+     * playing), start the range again, or stop.
+     */
+    private fun versePlayed(chapter: ChapterAudio, r: RepeatRange, at: VerseKey): RecitationStep? {
+        if (verseRound < r.verseTimes) {
+            verseRound++
+            return RecitationStep.Seek(chapter.startOf(at.ayah) ?: 0, r.pauseMs)
+        }
+        verseRound = 1
+        if (at.ayah >= r.to) return endOfRange(chapter, r)
+        verse = VerseKey(r.surah, at.ayah + 1)
+        return null
     }
 
     private fun endOfRange(chapter: ChapterAudio, r: RepeatRange): RecitationStep {
@@ -140,7 +189,14 @@ class RecitationCursor(private val audio: (surah: Int) -> ChapterAudio?) {
         }
         round++
         verse = VerseKey(r.surah, r.from)
-        return RecitationStep.Seek(chapter.startOf(r.from) ?: 0)
+        return RecitationStep.Seek(chapter.startOf(r.from) ?: 0, r.pauseMs)
+    }
+
+    /** Ends the repeat; playback carries on from the verse being recited. */
+    fun endRepeat() {
+        repeat = null
+        round = 1
+        verseRound = 1
     }
 
     /** Skips to the next verse, into the next surah after a surah's last verse. */
