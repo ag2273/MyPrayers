@@ -3,6 +3,18 @@ package app.mawaqeet.core
 /** One verse's entry in a Study Book, as its source gives it (it may hold simple HTML: see [StudyText.clean]). */
 data class StudyRecord(val verse: VerseKey, val text: String)
 
+/**
+ * What Quranpedia changed since [since] (its `/v1/changes` feed), as far as Study Books go: books whose content was
+ * corrected ([changed]; [everything] when the feed's list was cut short), books withdrawn for good ([removed]), and the
+ * time to ask from next ([until]).
+ */
+data class StudyChanges(
+    val until: String,
+    val changed: Set<Int> = emptySet(),
+    val removed: Set<Int> = emptySet(),
+    val everything: Boolean = false,
+)
+
 /** What a Study Book is read for: the verse sheet opens each kind from its own button. */
 enum class StudyKind {
     TAFSIR, IRAB, ASBAB, AHKAM, TRANSLATION,
@@ -108,6 +120,14 @@ object StudyBooks {
     fun byId(id: Int): StudyBook? = all.firstOrNull { it.id == id && it.source != StudySource.QF_TRANSLATION && it.source != StudySource.QURANPEDIA_WORDS }
 
     fun byKey(key: String): StudyBook? = all.firstOrNull { it.key == key }
+
+    /** The books Quranpedia's changes feed speaks of: its tafsir, i'rab and asbab dumps, by their Quranpedia id. */
+    val fromQuranpedia: List<StudyBook> get() = all.filter {
+        it.source == StudySource.QURANPEDIA_TAFSIR || it.source == StudySource.QURANPEDIA_ASBAB || it.source == StudySource.QURANPEDIA_IRAB
+    }
+
+    /** The dumps' version when the app was built: the first sync asks Quranpedia what changed since then. */
+    const val DUMP_VERSION = "2026-12-12"
 
     fun of(kind: StudyKind): List<StudyBook> = all.filter { it.kind == kind }
 }

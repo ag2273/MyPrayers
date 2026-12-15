@@ -147,6 +147,15 @@ class QuranTabTest {
  * the Fatihah (the last page lists the rest so the index is whole), with placeholder words drawn in the app's own Hafs font (no real Mushaf data in the repository).
  */
 class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
+    /** What Quranpedia's changes feed answers (#125). */
+    @Volatile
+    var changes = app.mawaqeet.core.StudyChanges("2026-12-12")
+
+    override fun studyChanges(since: String): app.mawaqeet.core.StudyChanges {
+        if (!online) throw IOException("offline")
+        return changes
+    }
+
     private val font: ByteArray by lazy { File("src/main/res/font/kfgqpc_hafs.ttf").readBytes() }
 
     override fun mushafLayout(sink: (MushafRecord) -> Unit) {

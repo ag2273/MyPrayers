@@ -214,7 +214,14 @@ interface QuranRemote {
     /** Streams every verse entry of Study Book [book] to [sink], in any order. */
     @Throws(IOException::class)
     fun studyBook(book: StudyBook, sink: (StudyRecord) -> Unit)
+
+    /** What Quranpedia corrected or withdrew since [since] (a dump version or the last answer's [StudyChanges.until]). */
+    @Throws(IOException::class)
+    fun studyChanges(since: String): StudyChanges = throw IOException("No changes feed")
 }
+
+/** What a [QuranLibrary.sync] did: what it fetched again, the books it removed, and whether any step failed. */
+data class QuranSyncResult(val refreshed: List<String>, val withdrawn: List<StudyBook>, val failed: Boolean)
 
 /** The Quran's files on this phone (app-private storage). Names are relative paths like `layout/p003.tsv`. */
 interface QuranFiles {
@@ -325,25 +332,26 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     @Throws(IOException::class)
     fun ensureText() {
         if (files.exists(TEXT)) return
-        synchronized(textLock) {
-            if (files.exists(TEXT)) return
-            val uthmani = HashMap<Int, String>()
-            val words = HashMap<Int, MutableList<TextRecord.Word>>()
-            remote.quranText { record ->
-                when (record) {
-                    is TextRecord.Verse -> uthmani[record.id] = record.uthmani
-                    is TextRecord.Word -> if (record.kind == "word") words.getOrPut(record.verseId) { mutableListOf() } += record
-                }
+        synchronized(textLock) { if (!files.exists(TEXT)) fetchText() }
+    }
+
+    private fun fetchText() {
+        val uthmani = HashMap<Int, String>()
+        val words = HashMap<Int, MutableList<TextRecord.Word>>()
+        remote.quranText { record ->
+            when (record) {
+                is TextRecord.Verse -> uthmani[record.id] = record.uthmani
+                is TextRecord.Word -> if (record.kind == "word") words.getOrPut(record.verseId) { mutableListOf() } += record
             }
-            if (uthmani.size != QuranIndex.VERSES) throw IOException("Incomplete Quran text: ${uthmani.size} verses")
-            // One verse a line: id, the Uthmani words, and the simple-script words, each word list split by '|'.
-            val text = (1..QuranIndex.VERSES).joinToString("\n") { id ->
-                val simple = words[id].orEmpty().sortedBy { it.position }.joinToString("|") { it.imlaei.replace('|', ' ') }
-                id.toString() + "\t" + uthmani.getValue(id).trim().split(Regex("\\s+")).joinToString("|") + "\t" + simple
-            }
-            files.write(TEXT, text.toByteArray(Charsets.UTF_8))
-            verses = null
         }
+        if (uthmani.size != QuranIndex.VERSES) throw IOException("Incomplete Quran text: ${uthmani.size} verses")
+        // One verse a line: id, the Uthmani words, and the simple-script words, each word list split by '|'.
+        val text = (1..QuranIndex.VERSES).joinToString("\n") { id ->
+            val simple = words[id].orEmpty().sortedBy { it.position }.joinToString("|") { it.imlaei.replace('|', ' ') }
+            id.toString() + "\t" + uthmani.getValue(id).trim().split(Regex("\\s+")).joinToString("|") + "\t" + simple
+        }
+        files.write(TEXT, text.toByteArray(Charsets.UTF_8))
+        verses = null
     }
 
     private val textLock = Any()
@@ -401,7 +409,7 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     fun hasBook(book: StudyBook): Boolean = files.exists(bookIndexFile(book))
 
     /** What Study Book [book] takes on the phone, in bytes (0 when it isn't there). */
-    fun bookBytes(book: StudyBook): Long = files.size(bookIndexFile(book)) + files.size(bookTextFile(book))
+    fun bookBytes(book: StudyBook): Long = if (!hasBook(book)) 0 else files.size(bookIndexFile(book)) + files.size(textFileOf(book))
 
     /**
      * Fetches Study Book [book] if it isn't on the phone yet. Its text is kept once per distinct entry (books often
@@ -413,37 +421,60 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         if (hasBook(book)) return
         synchronized(bookLock) {
             if (hasBook(book)) return
-            // Distinct entries are told apart by a digest, so a large book's text never sits in memory.
-            val seen = HashMap<String, Long>()
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            val entries = java.util.TreeMap<Int, Long>()
-            var position = 0L
-            files.writeStream(bookTextFile(book)) { out ->
-                remote.studyBook(book) { r ->
-                    // Word by word entries are already plain lines; cleaning would fold their tabs.
-                    val text = if (book.kind == StudyKind.WORDS) r.text.trim() else StudyText.clean(r.text)
-                    if (text.isNotEmpty()) {
-                        // An entry is its offset (high 40 bits) and length (low 24 bits) in the text file.
-                        val bytes = text.toByteArray(Charsets.UTF_8)
-                        val key = java.util.Base64.getEncoder().encodeToString(digest.digest(bytes))
-                        entries[QuranIndex.verseId(r.verse)] = seen.getOrPut(key) {
-                            out.write(bytes)
-                            val entry = (position shl 24) or bytes.size.toLong()
-                            position += bytes.size
-                            entry
-                        }
+            if (book.id in withdrawn() && book in StudyBooks.fromQuranpedia) throw IOException("Withdrawn study book ${book.key}")
+            fetchBook(book, bookTextFile(book))
+        }
+    }
+
+    /**
+     * Fetches [book] again over the copy on the phone, which stays readable until the new one is whole: the new text
+     * goes to the other of the book's two text files, then the index switches to it.
+     */
+    @Throws(IOException::class)
+    private fun refreshBook(book: StudyBook) {
+        synchronized(bookLock) {
+            if (!hasBook(book)) return
+            val current = textFileOf(book)
+            val next = if (current == bookTextFile(book)) bookSpareFile(book) else bookTextFile(book)
+            fetchBook(book, next)
+            if (current != next) files.delete(current)
+        }
+    }
+
+    private fun fetchBook(book: StudyBook, textName: String) {
+        // Distinct entries are told apart by a digest, so a large book's text never sits in memory.
+        val seen = HashMap<String, Long>()
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val entries = java.util.TreeMap<Int, Long>()
+        var position = 0L
+        files.writeStream(textName) { out ->
+            remote.studyBook(book) { r ->
+                // Word by word entries are already plain lines; cleaning would fold their tabs.
+                val text = if (book.kind == StudyKind.WORDS) r.text.trim() else StudyText.clean(r.text)
+                if (text.isNotEmpty()) {
+                    // An entry is its offset (high 40 bits) and length (low 24 bits) in the text file.
+                    val bytes = text.toByteArray(Charsets.UTF_8)
+                    val key = java.util.Base64.getEncoder().encodeToString(digest.digest(bytes))
+                    entries[QuranIndex.verseId(r.verse)] = seen.getOrPut(key) {
+                        out.write(bytes)
+                        val entry = (position shl 24) or bytes.size.toLong()
+                        position += bytes.size
+                        entry
                     }
                 }
             }
-            if (entries.isEmpty()) {
-                files.delete(bookTextFile(book))
-                throw IOException("Empty study book ${book.key}")
-            }
-            // The index goes last: its presence means the whole book is on the phone.
-            val index = entries.entries.joinToString("\n") { (id, entry) -> "$id\t$entry" }
-            files.write(bookIndexFile(book), index.toByteArray(Charsets.UTF_8))
-            bookIndexes.remove(book.key)
         }
+        if (entries.isEmpty()) {
+            files.delete(textName)
+            throw IOException("Empty study book ${book.key}")
+        }
+        // The index goes last: its presence means the whole book is on the phone. It names its text file when that
+        // is the spare one.
+        val header = if (textName == bookTextFile(book)) "" else "$TEXT_HEADER\t$textName\n"
+        val index = header + entries.entries.joinToString("\n") { (id, entry) -> "$id\t$entry" }
+        files.write(bookIndexFile(book), index.toByteArray(Charsets.UTF_8))
+        bookIndexes.remove(book.key)
+        bookTexts.remove(book.key)
     }
 
     /** Removes Study Book [book] from the phone. */
@@ -451,21 +482,35 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         synchronized(bookLock) {
             files.delete(bookIndexFile(book))
             files.delete(bookTextFile(book))
+            files.delete(bookSpareFile(book))
             bookIndexes.remove(book.key)
+            bookTexts.remove(book.key)
         }
     }
 
     private val bookLock = Any()
     private val bookIndexes = java.util.concurrent.ConcurrentHashMap<String, Map<Int, Long>>()
+    private val bookTexts = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The file that holds [book]'s text now: its own, or the spare one a refresh switched to. */
+    private fun textFileOf(book: StudyBook): String {
+        bookTexts[book.key]?.let { return it }
+        bookIndex(book)
+        return bookTexts[book.key] ?: bookTextFile(book)
+    }
 
     private fun bookIndex(book: StudyBook): Map<Int, Long>? {
         bookIndexes[book.key]?.let { return it }
         val text = files.read(bookIndexFile(book))?.toString(Charsets.UTF_8) ?: return null
         val parsed = HashMap<Int, Long>()
+        var textName = bookTextFile(book)
         for (row in text.lineSequence()) {
             val tab = row.indexOf('\t')
-            if (tab > 0) parsed[row.substring(0, tab).toInt()] = row.substring(tab + 1).toLong()
+            if (tab <= 0) continue
+            val head = row.substring(0, tab)
+            if (head == TEXT_HEADER) textName = row.substring(tab + 1) else parsed[head.toInt()] = row.substring(tab + 1).toLong()
         }
+        bookTexts[book.key] = textName
         bookIndexes[book.key] = parsed
         return parsed
     }
@@ -478,7 +523,7 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         val index = bookIndex(book) ?: return null
         val id = QuranIndex.verseId(verse)
         val entry = index[id] ?: return null
-        val bytes = files.readRange(bookTextFile(book), entry ushr 24, (entry and 0xFFFFFF).toInt()) ?: return null
+        val bytes = files.readRange(textFileOf(book), entry ushr 24, (entry and 0xFFFFFF).toInt()) ?: return null
         var first = verse.ayah
         while (first > 1 && index[id - (verse.ayah - first) - 1] == entry) first--
         var last = verse.ayah
@@ -491,6 +536,59 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     fun words(verse: VerseKey): List<VerseWord>? {
         if (!hasBook(StudyBooks.WORDS)) return null
         return study(StudyBooks.WORDS, verse)?.let { VerseWords.decode(it.text) }.orEmpty()
+    }
+
+    /** The Quranpedia books withdrawn since the app was built (by id): they are removed and no longer offered. */
+    fun withdrawn(): Set<Int> =
+        files.read(WITHDRAWN)?.toString(Charsets.UTF_8)?.lineSequence()?.mapNotNull { it.trim().toIntOrNull() }?.toSet().orEmpty()
+
+    /**
+     * The weekly sync (#125): fetches again what came from Quran Foundation (the layout, the text, the English
+     * meanings), asks Quranpedia what it corrected or withdrew since the last sync, fetches corrected books again
+     * and removes withdrawn ones. Each step stands alone: one that fails leaves what is on the phone as it was, and
+     * the next sync asks again from the same point.
+     */
+    fun sync(): QuranSyncResult {
+        val refreshed = mutableListOf<String>()
+        val withdrawnNow = mutableListOf<StudyBook>()
+        var failed = false
+        fun step(name: String, block: () -> Unit) {
+            try {
+                block()
+                refreshed += name
+            } catch (e: IOException) {
+                failed = true
+            }
+        }
+        if (hasLayout) step("layout") { synchronized(layoutLock) { fetchLayout() } }
+        if (hasText) step("text") { synchronized(textLock) { fetchText() } }
+        for (book in StudyBooks.all.filter { it.source == StudySource.QF_TRANSLATION && hasBook(it) }) step(book.key) { refreshBook(book) }
+        try {
+            val since = files.read(SINCE)?.toString(Charsets.UTF_8)?.trim()?.ifEmpty { null } ?: StudyBooks.DUMP_VERSION
+            val changes = remote.studyChanges(since)
+            if (changes.removed.isNotEmpty()) {
+                val all = withdrawn() + changes.removed
+                files.write(WITHDRAWN, all.sorted().joinToString("\n").toByteArray(Charsets.UTF_8))
+                for (book in StudyBooks.fromQuranpedia.filter { it.id in changes.removed && hasBook(it) }) {
+                    deleteBook(book)
+                    withdrawnNow += book
+                }
+            }
+            var allFetched = true
+            for (book in StudyBooks.fromQuranpedia.filter { hasBook(it) && (changes.everything || it.id in changes.changed) }) {
+                try {
+                    refreshBook(book)
+                    refreshed += book.key
+                } catch (e: IOException) {
+                    allFetched = false
+                }
+            }
+            // Ask from this answer next time only when every correction is on the phone.
+            if (allFetched) files.write(SINCE, changes.until.toByteArray(Charsets.UTF_8)) else failed = true
+        } catch (e: IOException) {
+            failed = true
+        }
+        return QuranSyncResult(refreshed, withdrawnNow, failed)
     }
 
     /** What of the Mushaf is on the phone now. */
@@ -641,6 +739,14 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         private fun bookTextFile(book: StudyBook) = "books/${book.key}.txt"
 
         private fun bookIndexFile(book: StudyBook) = "books/${book.key}.idx"
+
+        /** Where a refreshed book's text goes while the old one is still read; the two take turns. */
+        private fun bookSpareFile(book: StudyBook) = "books/${book.key}.b.txt"
+
+        /** The index line that names the book's text file when it is the spare one. */
+        private const val TEXT_HEADER = "text"
+        private const val SINCE = "sync/quranpedia-since.txt"
+        private const val WITHDRAWN = "sync/withdrawn.txt"
 
         private fun pageFile(page: Int) = "layout/p" + page.toString().padStart(3, '0') + ".tsv"
 

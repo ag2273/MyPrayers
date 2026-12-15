@@ -45,6 +45,16 @@
     <string name="about_libraries">المكتبات</string>
     <string name="about_datasets">البيانات</string>
     <string name="about_texts">الأذكار</string>
+    <string name="about_quran_sources">مصادر القرآن</string>
+    <string name="about_use_madinah_mushaf">صفحات المصحف على طبعة مصحف المدينة النبوية (١٤٢١هـ) برواية حفص عن عاصم</string>
+    <string name="about_name_madinah_mushaf">مصحف المدينة النبوية (مجمع الملك فهد لطباعة المصحف الشريف)</string>
+    <string name="about_book_tafsir">تفسير</string>
+    <string name="about_book_irab">إعراب القرآن</string>
+    <string name="about_book_asbab">أسباب النزول</string>
+    <string name="about_book_ahkam">أحكام القرآن</string>
+    <string name="about_book_translation">ترجمة معاني القرآن إلى الإنجليزية</string>
+    <string name="about_book_words">الإعراب والصرف كلمة بكلمة</string>
+    <string name="about_book_line">%1$s · %2$s</string>
     <string name="about_name_hisn">حصن المسلم (سعيد بن علي بن وهف القحطاني)</string>
     <string name="about_licence_hisn">نصوص الأحاديث من مصادرها الأصلية</string>
     <string name="about_use_hisn">نصوص أذكار الصباح والمساء وأذكار ما بعد الصلاة وأعدادها، مأخوذة من مصادرها في كتب الحديث</string>
@@ -58,7 +68,7 @@
     <string name="about_use_natural_earth">الأسماء العربية للمدن</string>
     <string name="about_use_kufi">العناوين العربية</string>
     <string name="about_use_sans">النصوص العربية</string>
-    <string name="about_use_hafs">بسملة السور في المصحف</string>
+    <string name="about_use_hafs">نص الآيات في وضع النص ونافذة الآية، وبسملة السور في المصحف</string>
 
     <string name="calculation_method">طريقة الحساب</string>
     <string name="asr_convention">وقت العصر</string>
@@ -901,8 +911,8 @@
     <string name="shortcut_continue_reading">تابع القراءة</string>
     <string name="shortcut_continue_reading_long">تابع قراءة القرآن</string>
     <string name="quran_page_description">صفحة %1$s من المصحف، %2$s</string>
-    <string name="about_use_quran_foundation">صفحات مصحف المدينة ونص القرآن، وترجمة صحيح إنترناشونال</string>
-    <string name="about_use_quranpedia">التفاسير (الميسر، السعدي، ابن كثير، الطبري، البغوي، الجلالين)، والإعراب (المجتبى للخراط، التبيان للعكبري، إعراب القرآن للنحاس)، وأسباب النزول للواحدي، والأحكام (القرطبي، الجصاص)</string>
+    <string name="about_use_quran_foundation">بيانات القرآن مقدَّمة من Quran Foundation: صفحات مصحف المدينة ونص القرآن، وترجمة صحيح إنترناشونال</string>
+    <string name="about_use_quranpedia">كتب التفسير والإعراب وأسباب النزول والأحكام، والإعراب كلمة بكلمة، وتصحيحاتها التي تُجلب كل أسبوع</string>
     <string name="about_use_quran_corpus">صرف كل كلمة في عرض الإعراب كلمة بكلمة</string>
     <string name="about_use_quran_treebank">إعراب كل كلمة في عرض الإعراب كلمة بكلمة</string>
     <string name="quran_verse_action">خيارات الآية %1$s من سورة %2$s</string>

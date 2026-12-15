@@ -42,6 +42,16 @@
     <string name="about_libraries">Libraries</string>
     <string name="about_datasets">Data</string>
     <string name="about_texts">Adhkar</string>
+    <string name="about_quran_sources">Quran sources</string>
+    <string name="about_use_madinah_mushaf">The Mushaf pages follow the Madinah Mushaf (1421 AH), Hafs from Asim</string>
+    <string name="about_name_madinah_mushaf">Madinah Mushaf (King Fahd Glorious Quran Printing Complex)</string>
+    <string name="about_book_tafsir">Tafsir</string>
+    <string name="about_book_irab">I\'rab of the Quran</string>
+    <string name="about_book_asbab">Asbab al-nuzul</string>
+    <string name="about_book_ahkam">Rulings of the Quran</string>
+    <string name="about_book_translation">English translation of the meanings</string>
+    <string name="about_book_words">Word by word i\'rab and morphology</string>
+    <string name="about_book_line">%1$s · %2$s</string>
     <string name="about_name_hisn">Hisn al-Muslim (Sa\'id ibn Ali ibn Wahf al-Qahtani)</string>
     <string name="about_licence_hisn">Hadith texts from their primary sources</string>
     <string name="about_use_hisn">The morning, evening and after-prayer adhkar and their counts, taken from the hadith collections they come from</string>
@@ -55,7 +65,7 @@
     <string name="about_use_natural_earth">Arabic city names</string>
     <string name="about_use_kufi">Arabic headings</string>
     <string name="about_use_sans">Arabic text</string>
-    <string name="about_use_hafs">The bismillah above each surah in the Mushaf</string>
+    <string name="about_use_hafs">The verses in text mode and the verse sheet, and the bismillah above each surah</string>
 
     <string name="calculation_method">Calculation Method</string>
     <string name="asr_convention">Asr Convention</string>
@@ -837,8 +847,8 @@
     <string name="shortcut_continue_reading">Continue reading</string>
     <string name="shortcut_continue_reading_long">Continue reading the Quran</string>
     <string name="quran_page_description">Page %1$s of the Mushaf, %2$s</string>
-    <string name="about_use_quran_foundation">Madinah Mushaf pages, the Quran text and the Saheeh International translation</string>
-    <string name="about_use_quranpedia">Tafsir (al-Muyassar, al-Sa\'di, Ibn Kathir, al-Tabari, al-Baghawi, al-Jalalayn), i\'rab (al-Kharrat, al-\'Ukbari, Ibn al-Nahhas), al-Wahidi\'s asbab al-nuzul, and rulings (al-Qurtubi, al-Jassas)</string>
+    <string name="about_use_quran_foundation">Quran data provided by Quran Foundation: the Madinah Mushaf pages, the Quran text and the Saheeh International translation</string>
+    <string name="about_use_quranpedia">The tafsir, i\'rab, asbab al-nuzul and rulings books, word by word i\'rab, and their weekly corrections</string>
     <string name="about_use_quran_corpus">Morphology of each word in word by word i\'rab</string>
     <string name="about_use_quran_treebank">Each word\'s role in the sentence in word by word i\'rab</string>
     <string name="quran_verse_action">Options for verse %1$s of Surah %2$s</string>

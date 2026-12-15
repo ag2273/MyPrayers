@@ -183,3 +183,7 @@ _Avoid_: Favourite, tag, comment
 **Word by Word I'rab**:
 The i'rab section's second mode «كلمة بكلمة»: the verse's words as buttons, and for the chosen word its role in the sentence (from the Quranic Treebank) and its morphology, part by part (from the Quranic Arabic Corpus, always credited with a link to corpus.quran.com). It comes in one optional pack, downloaded and deleted like a Study Book; the other mode «شرح الكتاب» reads an i'rab book's prose. The app remembers which mode the reader left it in.
 _Avoid_: Word analysis, parsing, grammar mode
+
+**Quran Sync**:
+The weekly background run, on Wi-Fi only and without any notice, that keeps the downloaded Quran current: it fetches the Quran Foundation layout, text and English meanings again, applies the corrections Quranpedia lists since the last run by fetching those books again, and removes any book Quranpedia withdraws (it is then no longer offered). A failed run leaves everything on the phone readable and the next run asks again.
+_Avoid_: Update, refresh, backup sync

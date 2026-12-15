@@ -18,6 +18,7 @@ import app.mawaqeet.core.DigitStyle
 import app.mawaqeet.core.PageResult
 import app.mawaqeet.core.QuranIndex
 import app.mawaqeet.core.StudyBooks
+import app.mawaqeet.core.StudyChanges
 import app.mawaqeet.quran.QuranDownloads
 import app.mawaqeet.ui.ProvideDisplayFormatter
 import app.mawaqeet.ui.quran.QuranDownloadsPage
@@ -182,5 +183,25 @@ class QuranDownloadsPageTest {
         compose.onNodeWithText("حذف").performClick()
         compose.waitUntil(10_000) { app.quranDownloads.packs.value[StudyBooks.SAADI.key]?.onPhone == false }
         assertFalse(app.quran.hasBook(StudyBooks.SAADI))
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `a book on the phone schedules the weekly sync on Wi-Fi, and a withdrawn book leaves the downloads page`() {
+        showPage()
+        waitForText("تفسير الطبري")
+        app.quranDownloads.runPack(StudyBooks.TABARI)
+        val sync = WorkManager.getInstance(app).getWorkInfosForUniqueWork(QuranDownloads.SYNC_WORK).get().single()
+        @Suppress("RestrictedApi")
+        val spec = androidx.work.impl.WorkManagerImpl.getInstance(app).workDatabase.workSpecDao().getWorkSpec(sync.id.toString())!!
+        assertEquals(NetworkType.UNMETERED, spec.constraints.requiredNetworkType)
+        assertEquals(java.util.concurrent.TimeUnit.DAYS.toMillis(7), spec.intervalDuration)
+
+        site.changes = StudyChanges("2026-12-20", removed = setOf(StudyBooks.TABARI.id))
+        val result = app.quranDownloads.runSync()
+        assertEquals(listOf(StudyBooks.TABARI), result.withdrawn)
+        assertFalse(app.quran.hasBook(StudyBooks.TABARI))
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("تفسير الطبري")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("تفسير السعدي").assertExists()
     }
 }

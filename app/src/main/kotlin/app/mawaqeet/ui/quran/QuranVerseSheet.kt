@@ -144,7 +144,12 @@ data class StudyPacks(
     val states: Map<String, PackState> = emptyMap(),
     val wifiOnly: Boolean = true,
     val onDownload: (StudyBook) -> Unit = {},
+    /** Books Quranpedia withdrew (#125), by key: not shown at all. */
+    val withdrawn: Set<String> = emptySet(),
 ) {
+    /** The books of [section] the reader can see: every one but the withdrawn. */
+    fun books(section: StudySection): List<StudyBook> = section.books.filterNot { it.key in withdrawn }
+
     /** Whether [book] can be read now; al-Muyassar comes with the Mushaf (or is fetched the first time). */
     fun ready(book: StudyBook): Boolean = book == StudyBooks.MUYASSAR || states[book.key]?.onPhone == true
 }
@@ -390,8 +395,8 @@ private fun StudyView(
     onWords: (Boolean) -> Unit = {},
 ) {
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
-    val ready = section.books.filter(packs::ready)
-    val missing = section.books.filterNot(packs::ready)
+    val ready = packs.books(section).filter(packs::ready)
+    val missing = packs.books(section).filterNot(packs::ready)
     // A tab per readable book, then «كتب أخرى» while any book of the section is missing.
     val tabs: List<StudyBook?> = ready + if (missing.isNotEmpty()) listOf(null) else emptyList()
     var chosen by rememberSaveable(section) {

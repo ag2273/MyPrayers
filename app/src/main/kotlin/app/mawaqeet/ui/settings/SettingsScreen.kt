@@ -899,7 +899,8 @@ private fun ColumnScope.AboutPage(actions: SettingsActions, onOpenCredits: () ->
     Card {
         CreditKind.entries.forEachIndexed { index, kind ->
             if (index > 0) RowDivider()
-            val names = Credits.of(kind).map { credit -> credit.nameRes?.let { stringResource(it) } ?: credit.name }
+            // Study Books are listed on the credits page; the summary names only the sources.
+            val names = Credits.of(kind).filter { it.book == null }.map { credit -> credit.nameRes?.let { stringResource(it) } ?: credit.name }
                 .joinToString(" · ") { it.substringBefore(" (").substringBefore(":") }
             NavRow(stringResource(kind.title), names, onClick = onOpenCredits)
         }

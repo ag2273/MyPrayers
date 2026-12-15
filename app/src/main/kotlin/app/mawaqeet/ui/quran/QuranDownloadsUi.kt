@@ -242,12 +242,14 @@ fun ColumnScope.QuranDownloadsPage(downloads: QuranDownloads) {
         }
     }
 
+    // Books Quranpedia withdrew (#125) are no longer offered.
+    val gone by downloads.withdrawn.collectAsState()
     SectionTitle(stringResource(R.string.quran_downloads_tafsir_group))
-    PackGroup(StudyBooks.optional.filter { it.kind == StudyKind.TAFSIR || it.kind == StudyKind.TRANSLATION }, packs, prefs.wifiOnly, downloads)
+    PackGroup(StudyBooks.optional.filter { (it.kind == StudyKind.TAFSIR || it.kind == StudyKind.TRANSLATION) && it.key !in gone }, packs, prefs.wifiOnly, downloads)
     SectionTitle(stringResource(R.string.quran_downloads_irab_group))
-    PackGroup(StudyBooks.optional.filter { it.kind == StudyKind.IRAB || it.kind == StudyKind.WORDS }, packs, prefs.wifiOnly, downloads)
+    PackGroup(StudyBooks.optional.filter { (it.kind == StudyKind.IRAB || it.kind == StudyKind.WORDS) && it.key !in gone }, packs, prefs.wifiOnly, downloads)
     SectionTitle(stringResource(R.string.quran_downloads_study_group))
-    PackGroup(StudyBooks.optional.filter { it.kind == StudyKind.ASBAB || it.kind == StudyKind.AHKAM }, packs, prefs.wifiOnly, downloads)
+    PackGroup(StudyBooks.optional.filter { (it.kind == StudyKind.ASBAB || it.kind == StudyKind.AHKAM) && it.key !in gone }, packs, prefs.wifiOnly, downloads)
 }
 
 /** Optional Study Books, each with its size and download, stop or delete. */

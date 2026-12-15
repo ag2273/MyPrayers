@@ -52,4 +52,18 @@ class CreditsTest {
     fun `every credit links to its source over https`() {
         assertTrue(Credits.all.all { it.url.startsWith("https://") && it.licence.isNotBlank() })
     }
+
+    @Test
+    fun `Quran sources credit Quran Foundation as it asks, the Mushaf, and every book with its author`() {
+        val quran = Credits.of(CreditKind.QURAN)
+        assertTrue(quran.any { it.name == "Quran Foundation" })
+        assertTrue(quran.any { "King Fahd" in it.name })
+        assertTrue(quran.any { "Quranpedia" in it.name })
+        assertTrue(quran.any { it.url == "https://corpus.quran.com" && "GNU" in it.licence })
+        for (book in app.mawaqeet.core.StudyBooks.all) {
+            assertTrue("${book.key} is not credited", quran.any { it.book == book && book.authorEn in it.name })
+        }
+        val english = File(root, "app/src/main/res/values-en/strings.xml").readText()
+        assertTrue("Quran data provided by Quran Foundation" in english)
+    }
 }

@@ -2,6 +2,7 @@ package app.mawaqeet.quran
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.mawaqeet.core.MushafRecord
+import app.mawaqeet.core.StudyChanges
 import app.mawaqeet.core.StudyRecord
 import app.mawaqeet.core.VerseKey
 import app.mawaqeet.core.VerseWord
@@ -163,5 +164,23 @@ class QuranFoundationRemoteTest {
             ),
             words,
         )
+    }
+
+    @Test
+    fun `reads which books Quranpedia corrected or withdrew`() {
+        val json = """
+            {"since":"2026-12-12","until":"2026-12-20T03:17:51+00:00","note":"…","changes":{
+              "ayahs":{"count":1,"truncated":true,"rows":[{"mushaf":6,"surah":"1","ayah":1}]},
+              "ayah_book_contents":{"count":1,"truncated":false,"rows":[{"book":3,"surah":2,"ayah":255}]},
+              "books":{"count":1,"truncated":false,"rows":[{"book":136,"changed_at":"2026-12-13"}]},
+              "topics":{"count":1,"truncated":false,"rows":[{"topic":969}]}},
+             "removed":[{"books":[206,284],"removed_at":"2026-11-30","reason":"copyright"}]}
+        """.trimIndent()
+        val changes = QuranFoundationRemote.readChanges(json.byteInputStream(), "2026-12-12")
+        // A cut-short list of Quran text changes (another Mushaf's) doesn't mean every book changed.
+        assertEquals(StudyChanges("2026-12-20T03:17:51+00:00", setOf(3, 136), setOf(206, 284), everything = false), changes)
+
+        val cut = """{"until":"u","changes":{"books":{"truncated":true,"rows":[]}},"removed":[]}"""
+        assertEquals(true, QuranFoundationRemote.readChanges(cut.byteInputStream(), "s").everything)
     }
 }

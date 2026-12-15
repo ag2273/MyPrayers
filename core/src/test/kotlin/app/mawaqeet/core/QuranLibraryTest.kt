@@ -213,6 +213,76 @@ class QuranLibraryTest {
     }
 
     @Test
+    fun syncFetchesACorrectedBookAndAsksFromItsLastAnswerNextTime() {
+        library.ensureBook(StudyBooks.SAADI)
+        library.ensureBook(StudyBooks.TABARI)
+        site.corrected += StudyBooks.SAADI.id
+        site.changes = StudyChanges("2026-12-20T10:00:00+00:00", changed = setOf(StudyBooks.SAADI.id))
+        val result = library.sync()
+
+        assertFalse(result.failed)
+        assertEquals("corrected tafsir of 2:255", assertNotNull(library.study(StudyBooks.SAADI, VerseKey(2, 255))).text)
+        // A book the feed doesn't name isn't fetched again.
+        assertTrue(StudyBooks.SAADI.key in result.refreshed && StudyBooks.TABARI.key !in result.refreshed)
+        assertEquals("tafsir of 2:255", assertNotNull(library.study(StudyBooks.TABARI, VerseKey(2, 255))).text)
+
+        site.changes = StudyChanges("2026-12-27")
+        library.sync()
+        assertEquals(listOf(StudyBooks.DUMP_VERSION, "2026-12-20T10:00:00+00:00"), site.changesAsked)
+        // A second refresh switches back to the book's first text file, and nothing is left behind.
+        site.changes = StudyChanges("2027-01-03", changed = setOf(StudyBooks.SAADI.id))
+        library.sync()
+        assertEquals("corrected tafsir of 1:1", assertNotNull(library.study(StudyBooks.SAADI, VerseKey(1, 1))).text)
+        library.deleteBook(StudyBooks.SAADI)
+        assertEquals(0, library.bookBytes(StudyBooks.SAADI))
+        assertTrue(files.stored.keys.none { it.startsWith("books/3.") })
+    }
+
+    @Test
+    fun syncFetchesTheQuranFoundationTextAgain() {
+        library.ensureText()
+        library.ensureLayout()
+        site.correctedVerses[QuranIndex.verseId(VerseKey(1, 1))] = "fixed text"
+        val result = library.sync()
+        assertEquals("fixed text", library.verseText(VerseKey(1, 1)))
+        assertTrue("layout" in result.refreshed && "text" in result.refreshed)
+    }
+
+    @Test
+    fun aWithdrawnBookIsRemovedAndNoLongerOffered() {
+        library.ensureBook(StudyBooks.TABARI)
+        library.ensureBook(StudyBooks.SAADI)
+        site.changes = StudyChanges("2026-12-20", removed = setOf(StudyBooks.TABARI.id, 99_999))
+        val result = library.sync()
+
+        assertEquals(listOf(StudyBooks.TABARI), result.withdrawn)
+        assertFalse(library.hasBook(StudyBooks.TABARI))
+        assertTrue(library.hasBook(StudyBooks.SAADI))
+        assertEquals(setOf(StudyBooks.TABARI.id, 99_999), library.withdrawn())
+        assertFailsWith<IOException> { library.ensureBook(StudyBooks.TABARI) }
+    }
+
+    @Test
+    fun aFailedSyncLeavesEverythingReadableAndAsksFromTheSamePointAgain() {
+        library.ensureText()
+        library.ensureBook(StudyBooks.SAADI)
+        site.online = false
+        assertTrue(library.sync().failed)
+        assertEquals("tafsir of 1:1", assertNotNull(library.study(StudyBooks.SAADI, VerseKey(1, 1))).text)
+        assertNotNull(library.verseText(VerseKey(1, 1)))
+
+        // The connection drops halfway through a corrected book: the old copy stays and the next sync tries again.
+        site.online = true
+        site.changes = StudyChanges("2026-12-20", changed = setOf(StudyBooks.SAADI.id))
+        site.failBookAfter = 3
+        assertTrue(library.sync().failed)
+        assertEquals("tafsir of 1:1", assertNotNull(library.study(StudyBooks.SAADI, VerseKey(1, 1))).text)
+        site.failBookAfter = null
+        library.sync()
+        assertEquals(listOf(StudyBooks.DUMP_VERSION, StudyBooks.DUMP_VERSION, StudyBooks.DUMP_VERSION), site.changesAsked)
+    }
+
+    @Test
     fun aBrokenPackDownloadLeavesNothingBehind() {
         site.failBookAfter = 3
         assertFailsWith<IOException> { library.ensureBook(StudyBooks.IBN_KATHIR) }
@@ -491,6 +561,24 @@ class FakeQuranSite : QuranRemote {
     /** When set, a book download breaks after this many verses. */
     var failBookAfter: Int? = null
 
+    /** Books corrected since the dumps (by id): their entries read «corrected …». */
+    val corrected = mutableSetOf<Int>()
+
+    /** A verse whose text was corrected, by verse id. */
+    val correctedVerses = mutableMapOf<Int, String>()
+
+    /** What the changes feed answers; null fails the call. */
+    var changes: StudyChanges? = StudyChanges("2026-12-12")
+
+    /** The `since` of every changes call. */
+    val changesAsked = mutableListOf<String>()
+
+    override fun studyChanges(since: String): StudyChanges {
+        changesAsked += since
+        if (!online) throw IOException("offline")
+        return changes ?: throw IOException("feed down")
+    }
+
     /** A made-up tafsir: one line per verse, except Al-Baqarah 3 to 5 explained together and a two-line entry at 1:2. */
     override fun studyBook(book: StudyBook, sink: (StudyRecord) -> Unit) {
         bookCalls++
@@ -536,6 +624,7 @@ class FakeQuranSite : QuranRemote {
         for (id in 1..QuranIndex.VERSES) {
             val verse = QuranIndex.verseOf(id)
             val text = when {
+                book.id in corrected -> "corrected tafsir of $verse"
                 verse.surah == 2 && verse.ayah in 3..5 -> "tafsir of 2:3-5"
                 verse == VerseKey(1, 2) -> "first line\nsecond\tline \\ end"
                 else -> "tafsir of $verse"
@@ -549,7 +638,7 @@ class FakeQuranSite : QuranRemote {
         if (!online) throw IOException("offline")
         for (id in 1..QuranIndex.VERSES) {
             val real = REAL_TEXT[id]
-            val uthmani = real?.first ?: "w${id}a w${id}b"
+            val uthmani = correctedVerses[id] ?: real?.first ?: "w${id}a w${id}b"
             val simple = real?.second ?: listOf("w${id}a", "w${id}b")
             sink(TextRecord.Verse(id, uthmani))
             simple.forEachIndexed { i, w -> sink(TextRecord.Word(id, i + 1, w, "word")) }

@@ -733,9 +733,10 @@ class MainActivity : AppCompatActivity() {
                                 val study = remember { libraryStudy(app.quran) }
                                 val packStates by app.quranDownloads.packs.collectAsState()
                                 val downloadPrefs by app.quranDownloads.prefs.collectAsState()
+                                val withdrawnBooks by app.quranDownloads.withdrawn.collectAsState()
                                 QuranVerseSheet(
                                     verse, study, quranDisplay.defaultTafsir,
-                                    packs = StudyPacks(packStates, downloadPrefs.wifiOnly, app.quranDownloads::startPack),
+                                    packs = StudyPacks(packStates, downloadPrefs.wifiOnly, app.quranDownloads::startPack, withdrawnBooks),
                                     annotation = annotationMap?.get(verse),
                                     onAnnotate = { change -> scope.launch(Dispatchers.IO) { app.verseAnnotations.edit(verse, change) } },
                                     onVerse = { quranSelected = it },

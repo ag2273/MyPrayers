@@ -8,6 +8,7 @@ import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.TextRecord
 import app.mawaqeet.core.QuranIndex
 import app.mawaqeet.core.StudyBook
+import app.mawaqeet.core.StudyChanges
 import app.mawaqeet.core.StudyRecord
 import app.mawaqeet.core.StudySource
 import app.mawaqeet.core.VerseKey
@@ -89,6 +90,7 @@ class QuranFoundationRemote(
     private val tokenUrl: String = TOKEN_URL,
     private val fontBase: String = FONT_BASE,
     private val studyBase: String = STUDY_BASE,
+    private val changesUrl: String = CHANGES_URL,
     private val now: () -> Long = System::currentTimeMillis,
 ) : QuranRemote {
     @Volatile
@@ -130,6 +132,9 @@ class QuranFoundationRemote(
         }
     }
 
+    override fun studyChanges(since: String): StudyChanges =
+        open(changesUrl + "?since=" + java.net.URLEncoder.encode(since, "UTF-8")).use { readChanges(it, since) }
+
     override fun pageFont(page: Int): ByteArray = open("${fontBase.trimEnd('/')}/p$page.ttf").use { it.readBytes() }
 
     private fun open(url: String, auth: QfToken? = null): InputStream {
@@ -156,6 +161,9 @@ class QuranFoundationRemote(
 
         /** Quranpedia's versioned open-data dumps: tafsir and other Study Books, free to use in apps. */
         const val STUDY_BASE = "https://api.quranpedia.net/dumps"
+
+        /** Quranpedia's changes feed: what was corrected or withdrawn since a dump version. */
+        const val CHANGES_URL = "https://api.quranpedia.net/v1/changes"
 
         /** QCF V2: the King Fahd Complex Madinah Mushaf, 1421H print. */
         const val MUSHAF_ID = 1
@@ -478,6 +486,73 @@ class QuranFoundationRemote(
             }
             r.endObject()
             return VerseWord(number, text, translation, parts)
+        }
+
+        /**
+         * Reads Quranpedia's changes feed (`{"until", "changes":{"books":{"truncated","rows":[{"book"…}]},
+         * "ayah_book_contents":{…}}, "removed":[{"books":[…]}]}`): the books whose content changed and the books removed.
+         * A list cut short counts as every book changed. Other kinds of change (fatwas, topics) don't touch Study Books.
+         */
+        fun readChanges(input: InputStream, since: String): StudyChanges {
+            var until = since
+            val changed = HashSet<Int>()
+            val removed = HashSet<Int>()
+            var everything = false
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "until" -> until = if (r.peek() == JsonToken.STRING) r.nextString() else since.also { r.skipValue() }
+                        "changes" -> {
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                val kind = r.nextName()
+                                if (kind != "books" && kind != "ayah_book_contents") { r.skipValue(); continue }
+                                r.beginObject()
+                                while (r.hasNext()) {
+                                    when (r.nextName()) {
+                                        "truncated" -> if (r.peek() != JsonToken.BOOLEAN) r.skipValue() else if (r.nextBoolean()) everything = true
+                                        "rows" -> {
+                                            r.beginArray()
+                                            while (r.hasNext()) {
+                                                r.beginObject()
+                                                while (r.hasNext()) {
+                                                    if (r.nextName() == "book" && r.peek() == JsonToken.NUMBER) changed += r.nextInt() else r.skipValue()
+                                                }
+                                                r.endObject()
+                                            }
+                                            r.endArray()
+                                        }
+                                        else -> r.skipValue()
+                                    }
+                                }
+                                r.endObject()
+                            }
+                            r.endObject()
+                        }
+                        "removed" -> {
+                            r.beginArray()
+                            while (r.hasNext()) {
+                                r.beginObject()
+                                while (r.hasNext()) {
+                                    if (r.nextName() == "books" && r.peek() == JsonToken.BEGIN_ARRAY) {
+                                        r.beginArray()
+                                        while (r.hasNext()) if (r.peek() == JsonToken.NUMBER) removed += r.nextInt() else r.skipValue()
+                                        r.endArray()
+                                    } else {
+                                        r.skipValue()
+                                    }
+                                }
+                                r.endObject()
+                            }
+                            r.endArray()
+                        }
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+            }
+            return StudyChanges(until, changed, removed, everything)
         }
 
         private val footnotes = Regex("(?is)<sup[^>]*>.*?</sup>")

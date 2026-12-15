@@ -3,14 +3,17 @@ package app.mawaqeet.quran
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.mawaqeet.MawaqeetApplication
 import app.mawaqeet.core.MushafOnPhone
 import app.mawaqeet.core.QuranLibrary
+import app.mawaqeet.core.QuranSyncResult
 import app.mawaqeet.core.StudyBook
 import app.mawaqeet.core.StudyBooks
 import androidx.work.workDataOf
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** The reader's download choices (Settings → «تنزيلات القرآن»), in their own small preferences file. */
 data class QuranDownloadPrefs(
@@ -69,8 +73,13 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
 
     private val _packs = MutableStateFlow<Map<String, PackState>>(emptyMap())
 
-    /** The optional Study Books by [StudyBook.key]; empty until the first look at the phone's files. */
+    /** The optional Study Books by [StudyBook.key]; empty until the first look at the phone's files. Withdrawn books are left out. */
     val packs: StateFlow<Map<String, PackState>> = _packs.asStateFlow()
+
+    private val _withdrawn = MutableStateFlow<Set<String>>(emptySet())
+
+    /** The keys of the books Quranpedia withdrew (#125): removed from the phone and no longer offered. */
+    val withdrawn: StateFlow<Set<String>> = _withdrawn.asStateFlow()
 
     init {
         refresh()
@@ -81,13 +90,39 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
         scope.launch {
             val onPhone = library.onPhone()
             _state.update { it.copy(onPhone = onPhone) }
-            val looked = StudyBooks.optional.associate { it.key to (library.hasBook(it) to library.bookBytes(it)) }
+            val gone = library.withdrawn()
+            val withdrawnBooks = StudyBooks.fromQuranpedia.filter { it.id in gone }.map { it.key }.toSet()
+            _withdrawn.value = withdrawnBooks
+            val looked = StudyBooks.optional.filter { it.key !in withdrawnBooks }
+                .associate { it.key to (library.hasBook(it) to library.bookBytes(it)) }
             _packs.update { now ->
                 looked.mapValues { (key, found) ->
                     PackState(found.first, found.second, now[key]?.phase ?: MushafDownloadState.Phase.IDLE)
                 }
             }
+            if (onPhone.hasLayout || looked.values.any { it.first }) scheduleSync()
         }
+    }
+
+    /**
+     * Keeps what is on the phone current (#125): once a week, on Wi-Fi only whatever the download setting, silently.
+     * Scheduling again keeps the existing schedule.
+     */
+    fun scheduleSync() {
+        val request = PeriodicWorkRequestBuilder<QuranSyncWorker>(7, TimeUnit.DAYS)
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build(),
+            )
+            .setInitialDelay(7, TimeUnit.DAYS)
+            .build()
+        WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(SYNC_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /** Runs the sync in the worker, then looks at the phone again (a withdrawn book is gone). */
+    internal fun runSync(): QuranSyncResult {
+        val result = library.sync()
+        refresh()
+        return result
     }
 
     private fun updatePack(book: StudyBook, change: (PackState) -> PackState) =
@@ -122,6 +157,7 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
         updatePack(book) { it.copy(phase = MushafDownloadState.Phase.DOWNLOADING) }
         library.ensureBook(book)
         updatePack(book) { PackState(true, library.bookBytes(book)) }
+        scheduleSync()
     }
 
     internal fun markPack(book: StudyBook, phase: MushafDownloadState.Phase) = updatePack(book) { it.copy(phase = phase) }
@@ -176,6 +212,7 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
         )
         val onPhone = library.onPhone()
         _state.value = MushafDownloadState(onPhone, MushafDownloadState.Phase.IDLE)
+        scheduleSync()
         return onPhone.complete
     }
 
@@ -189,6 +226,7 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
         private const val KEY_OFFER_ANSWERED = "offer_answered"
         const val WORK = "quran-mushaf-download"
         const val PACK_WORK = "quran-pack-download"
+        const val SYNC_WORK = "quran-weekly-sync"
 
         fun packWork(book: StudyBook) = "$PACK_WORK-${book.key}"
 
@@ -235,5 +273,14 @@ class QuranPackWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     companion object {
         const val BOOK = "book"
+    }
+}
+
+/** The weekly sync (#125). A failed step tries again a few times; after that the next week's run asks again. */
+class QuranSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val downloads = (applicationContext as MawaqeetApplication).quranDownloads
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { downloads.runSync() }
+        return if (result.failed && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }
