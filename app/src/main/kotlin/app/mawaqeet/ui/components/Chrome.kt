@@ -272,7 +272,7 @@ private class WholeWords(private val min: TextUnit, private val max: TextUnit) :
             val layout = performLayout(constraints, text, size.sp)
             val whole = (0 until layout.lineCount).all { line ->
                 val end = layout.getLineEnd(line)
-                end >= text.length || text[end - 1].isWhitespace() || text[end].isWhitespace()
+                end <= 0 || end >= text.length || text[end - 1].isWhitespace() || text[end].isWhitespace()
             }
             if (whole && !layout.didOverflowHeight && !layout.didOverflowWidth) return size.sp
             size -= 0.5f

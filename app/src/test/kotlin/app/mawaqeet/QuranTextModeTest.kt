@@ -75,10 +75,18 @@ class QuranTextModeTest {
     fun `the size buttons step the text size and stop at the ends`() {
         openReader(page = 1, textMode = true)
         waitFor(hasText("وضع النص · صفحة ١"))
-        repeat(10) { compose.onNode(hasContentDescription("تكبير الخط")).performClick() }
-        compose.waitUntil(5_000) { display().textSize == QuranDisplay.TEXT_SIZES.lastIndex }
-        repeat(10) { compose.onNode(hasContentDescription("تصغير الخط")).performClick() }
-        compose.waitUntil(5_000) { display().textSize == 0 }
+        // Each step waits for the saved size, so a slow machine doesn't drop taps while the setting is written.
+        for (step in 2..QuranDisplay.TEXT_SIZES.lastIndex) {
+            compose.onNode(hasContentDescription("تكبير الخط")).performClick()
+            compose.waitUntil(10_000) { display().textSize == step }
+        }
+        repeat(3) { compose.onNode(hasContentDescription("تكبير الخط")).performClick() }
+        compose.waitForIdle()
+        assertEquals(QuranDisplay.TEXT_SIZES.lastIndex, display().textSize)
+        for (step in QuranDisplay.TEXT_SIZES.lastIndex - 1 downTo 0) {
+            compose.onNode(hasContentDescription("تصغير الخط")).performClick()
+            compose.waitUntil(10_000) { display().textSize == step }
+        }
     }
 
     @Test
