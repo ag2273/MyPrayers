@@ -112,6 +112,8 @@ class QuranFoundationRemote(
             open("${studyBase.trimEnd('/')}/tafsir-book-${book.id}.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
         StudySource.QURANPEDIA_ASBAB ->
             open("${studyBase.trimEnd('/')}/asbab-book-${book.id}.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
+        StudySource.QURANPEDIA_IRAB ->
+            open("${studyBase.trimEnd('/')}/e3rab-book-${book.id}.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
         StudySource.QF_TRANSLATION -> {
             val t = token()
             open(t.apiBase.trimEnd('/') + "/quran/translations/${book.id}?fields=verse_key", t).use { readTranslation(it, sink) }

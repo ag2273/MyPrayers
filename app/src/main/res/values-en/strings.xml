@@ -837,8 +837,8 @@
     <string name="shortcut_continue_reading">Continue reading</string>
     <string name="shortcut_continue_reading_long">Continue reading the Quran</string>
     <string name="quran_page_description">Page %1$s of the Mushaf, %2$s</string>
-    <string name="about_use_quran_foundation">Madinah Mushaf pages and the Quran text</string>
-    <string name="about_use_quranpedia">Al-Tafsir al-Muyassar (King Fahd Complex)</string>
+    <string name="about_use_quran_foundation">Madinah Mushaf pages, the Quran text and the Saheeh International translation</string>
+    <string name="about_use_quranpedia">Tafsir (al-Muyassar, al-Sa\'di, Ibn Kathir, al-Tabari, al-Baghawi, al-Jalalayn), i\'rab (al-Kharrat, al-\'Ukbari, Ibn al-Nahhas), al-Wahidi\'s asbab al-nuzul, and rulings (al-Qurtubi, al-Jassas)</string>
     <string name="quran_verse_action">Options for verse %1$s of Surah %2$s</string>
     <string name="quran_verse_title">Surah %1$s · verse %2$s</string>
     <string name="quran_verse_tafsir">Tafsir</string>
@@ -881,6 +881,10 @@
     <string name="quran_text_mode_title">Text mode · page %1$s</string>
     <string name="quran_text_smaller">Smaller text</string>
     <string name="quran_text_larger">Larger text</string>
+    <string name="quran_verse_irab">I\'rab</string>
+    <string name="quran_irab_none">This book has no i\'rab for this verse.</string>
+    <string name="quran_irab_missing">The i\'rab books aren\'t downloaded yet. Download one to read offline:</string>
+    <string name="quran_downloads_irab_group">I\'rab</string>
     <string name="quran_verse_asbab">Revelation</string>
     <string name="quran_verse_ahkam">Rulings</string>
     <string name="quran_asbab_none">No narration on why this verse was revealed.</string>

@@ -4,7 +4,7 @@ package app.mawaqeet.core
 data class StudyRecord(val verse: VerseKey, val text: String)
 
 /** What a Study Book is read for: the verse sheet opens each kind from its own button. */
-enum class StudyKind { TAFSIR, ASBAB, AHKAM, TRANSLATION }
+enum class StudyKind { TAFSIR, IRAB, ASBAB, AHKAM, TRANSLATION }
 
 /** Where a Study Book is downloaded from. */
 enum class StudySource {
@@ -13,6 +13,9 @@ enum class StudySource {
 
     /** A Quranpedia asbab al-nuzul dump (`asbab-book-{id}`). */
     QURANPEDIA_ASBAB,
+
+    /** A Quranpedia i'rab dump (`e3rab-book-{id}`). */
+    QURANPEDIA_IRAB,
 
     /** A Quran Foundation translation (Content API `quran/translations/{id}`). */
     QF_TRANSLATION,
@@ -59,12 +62,21 @@ object StudyBooks {
     )
     val QURTUBI = tafsir(366, "الجامع لأحكام القرآن", "Al-Jami' li-Ahkam al-Qur'an", "القرطبي", "Al-Qurtubi", 12_862_403, 36_476_242, StudyKind.AHKAM)
     val JASSAS = tafsir(314, "أحكام القرآن", "Ahkam al-Qur'an", "الجصاص", "Al-Jassas", 2_518_423, 11_621_002, StudyKind.AHKAM)
+    private fun irab(id: Int, ar: String, en: String, authorAr: String, authorEn: String, download: Long, bytes: Long) =
+        StudyBook(id, ar, en, authorAr, authorEn, StudyKind.IRAB, StudySource.QURANPEDIA_IRAB, download, bytes)
+
+    /** Written verse by verse, so it is the default I'rab Book. */
+    val MUJTABA = irab(180, "المجتبى من مشكل إعراب القرآن", "Al-Mujtaba min Mushkil I'rab al-Qur'an", "أحمد الخراط", "Ahmad al-Kharrat", 745_777, 3_109_527)
+    val TIBYAN = irab(309, "التبيان في إعراب القرآن", "Al-Tibyan fi I'rab al-Qur'an", "أبو البقاء العكبري", "Abu al-Baqa' al-'Ukbari", 1_092_057, 7_192_656)
+
+    /** Grouped by page: a verse shows the whole entry that covers it. */
+    val NAHHAS = irab(318, "إعراب القرآن", "I'rab al-Qur'an", "ابن النحاس", "Ibn al-Nahhas", 1_716_340, 5_408_267)
     val SAHEEH = StudyBook(
         20, "صحيح إنترناشونال (إنجليزي)", "Saheeh International", "صحيح إنترناشونال", "Saheeh International",
         StudyKind.TRANSLATION, StudySource.QF_TRANSLATION, 1_300_000, 912_348,
     )
 
-    val all: List<StudyBook> = listOf(MUYASSAR, SAADI, IBN_KATHIR, TABARI, BAGHAWI, JALALAYN, WAHIDI, QURTUBI, JASSAS, SAHEEH)
+    val all: List<StudyBook> = listOf(MUYASSAR, SAADI, IBN_KATHIR, TABARI, BAGHAWI, JALALAYN, MUJTABA, TIBYAN, NAHHAS, WAHIDI, QURTUBI, JASSAS, SAHEEH)
 
     /** The packs a reader may download or delete; al-Muyassar comes and goes with the Mushaf. */
     val optional: List<StudyBook> = all - MUYASSAR

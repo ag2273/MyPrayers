@@ -132,4 +132,27 @@ class QuranVerseTest {
         waitFor(hasText("Meaning of verse 3"))
         assertTrue(app.quran.hasBook(StudyBooks.SAHEEH))
     }
+
+    @Test
+    fun `i'rab opens on al-Mujtaba beside the other downloaded books, and says when a verse has none`() {
+        openVerse(6)
+        downloaded(StudyBooks.NAHHAS, StudyBooks.MUJTABA)
+        compose.onNode(hasText("الإعراب") and hasClickAction()).performClick()
+        waitFor(hasText("المجتبى من مشكل إعراب القرآن: إعراب الآية 6"))
+        compose.onNode(hasText("إعراب القرآن") and hasClickAction()).performClick()
+        waitFor(hasText("إعراب القرآن: إعراب الآية 6"))
+        compose.onNode(hasText("المجتبى من مشكل إعراب القرآن") and hasClickAction()).performClick()
+        compose.onNode(hasText("الآية التالية") and hasClickAction()).performClick()
+        waitFor(hasText("لا يوجد إعراب لهذه الآية في هذا الكتاب."))
+        compose.onNode(hasText("كتب أخرى") and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("تنزيل التبيان في إعراب القرآن").assertExists()
+    }
+
+    @Test
+    fun `with no i'rab book the section offers the downloads in place`() {
+        openVerse(1)
+        compose.onNode(hasText("الإعراب") and hasClickAction()).performClick()
+        waitFor(hasText("كتب الإعراب غير محمّلة بعد", substring = true))
+        compose.onNodeWithContentDescription("تنزيل المجتبى من مشكل إعراب القرآن").assertExists()
+    }
 }

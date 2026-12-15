@@ -125,6 +125,7 @@ fun libraryStudy(library: QuranLibrary): VerseStudy = object : VerseStudy {
 /** The study view's sections; each opens from its own button in the verse sheet. English meanings sit with tafsir. */
 enum class StudySection(@StringRes val label: Int, val kinds: Set<StudyKind>) {
     TAFSIR(R.string.quran_verse_tafsir, setOf(StudyKind.TAFSIR, StudyKind.TRANSLATION)),
+    IRAB(R.string.quran_verse_irab, setOf(StudyKind.IRAB)),
     ASBAB(R.string.quran_verse_asbab, setOf(StudyKind.ASBAB)),
     AHKAM(R.string.quran_verse_ahkam, setOf(StudyKind.AHKAM)),
     ;
@@ -252,9 +253,10 @@ private fun VerseActions(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
             )
         }
-        // Four to a row, as on the design; i'rab and recitation join this grid later.
+        // Four to a row, as on the design; recitation joins this grid later.
         val tiles = listOf<@Composable (Modifier) -> Unit>(
             { m -> ActionTile(R.drawable.ic_book, stringResource(R.string.quran_verse_tafsir), true, m) { onStudy(StudySection.TAFSIR) } },
+            { m -> ActionTile(R.drawable.ic_irab, stringResource(R.string.quran_verse_irab), true, m) { onStudy(StudySection.IRAB) } },
             { m -> ActionTile(R.drawable.ic_info, stringResource(R.string.quran_verse_asbab), true, m) { onStudy(StudySection.ASBAB) } },
             { m -> ActionTile(R.drawable.ic_scale, stringResource(R.string.quran_verse_ahkam), true, m) { onStudy(StudySection.AHKAM) } },
             { m ->
@@ -451,7 +453,13 @@ private fun BoxScope.StudyText(verse: VerseKey, study: VerseStudy, book: StudyBo
             FilledTonalButton(onClick = { attempt++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.quran_retry)) }
         }
         r.getOrNull() == null -> Text(
-            stringResource(if (section == StudySection.ASBAB) R.string.quran_asbab_none else R.string.quran_tafsir_none),
+            stringResource(
+                when (section) {
+                    StudySection.ASBAB -> R.string.quran_asbab_none
+                    StudySection.IRAB -> R.string.quran_irab_none
+                    else -> R.string.quran_tafsir_none
+                },
+            ),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -490,6 +498,7 @@ private fun PackList(section: StudySection, missing: List<StudyBook>, packs: Stu
             !noneReady -> R.string.quran_study_more_intro
             section == StudySection.ASBAB -> R.string.quran_asbab_missing
             section == StudySection.AHKAM -> R.string.quran_ahkam_missing
+            section == StudySection.IRAB -> R.string.quran_irab_missing
             else -> R.string.quran_study_more_intro
         }
         Text(stringResource(intro), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

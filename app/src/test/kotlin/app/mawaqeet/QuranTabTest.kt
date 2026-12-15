@@ -195,6 +195,8 @@ class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
             val verse = QuranIndex.verseOf(id)
             val text = when (book.kind) {
                 StudyKind.ASBAB -> if (verse == VerseKey(1, 1)) "سبب نزول الآية الأولى" else null
+                // I'rab books cover Al-Fatihah but its last verse.
+                StudyKind.IRAB -> if (verse.surah == 1 && verse.ayah < 7) "${book.nameAr}: إعراب الآية ${verse.ayah}" else null
                 StudyKind.TRANSLATION -> "Meaning of verse ${verse.ayah}"
                 else -> {
                     val base = if (verse.surah == 1 && verse.ayah >= 6) "تفسير الآيتين" else "تفسير الآية ${verse.ayah}"

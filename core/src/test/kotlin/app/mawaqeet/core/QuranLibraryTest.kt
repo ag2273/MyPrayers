@@ -168,6 +168,14 @@ class QuranLibraryTest {
     }
 
     @Test
+    fun anIrabBookSaysNothingAboutAVerseItDoesNotCover() {
+        library.ensureBook(StudyBooks.MUJTABA)
+        assertEquals("i'rab of 1:6", assertNotNull(library.study(StudyBooks.MUJTABA, VerseKey(1, 6))).text)
+        assertNull(library.study(StudyBooks.MUJTABA, VerseKey(1, 7)))
+        assertFalse(library.hasBook(StudyBooks.NAHHAS))
+    }
+
+    @Test
     fun aBrokenPackDownloadLeavesNothingBehind() {
         site.failBookAfter = 3
         assertFailsWith<IOException> { library.ensureBook(StudyBooks.IBN_KATHIR) }
@@ -454,6 +462,11 @@ class FakeQuranSite : QuranRemote {
             // Hands over a few verses, then the connection drops.
             repeat(failBookAfter!!) { sink(StudyRecord(QuranIndex.verseOf(it + 1), "partial $it")) }
             throw IOException("dropped")
+        }
+        if (book.kind == StudyKind.IRAB) {
+            // I'rab for every verse of Al-Fatihah but its last.
+            for (ayah in 1..6) sink(StudyRecord(VerseKey(1, ayah), "i'rab of 1:$ayah"))
+            return
         }
         if (book.kind == StudyKind.ASBAB) {
             // A narration for a few verses only, in HTML as Quranpedia gives it.

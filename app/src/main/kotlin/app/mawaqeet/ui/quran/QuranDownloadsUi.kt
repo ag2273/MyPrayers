@@ -244,6 +244,8 @@ fun ColumnScope.QuranDownloadsPage(downloads: QuranDownloads) {
 
     SectionTitle(stringResource(R.string.quran_downloads_tafsir_group))
     PackGroup(StudyBooks.optional.filter { it.kind == StudyKind.TAFSIR || it.kind == StudyKind.TRANSLATION }, packs, prefs.wifiOnly, downloads)
+    SectionTitle(stringResource(R.string.quran_downloads_irab_group))
+    PackGroup(StudyBooks.optional.filter { it.kind == StudyKind.IRAB }, packs, prefs.wifiOnly, downloads)
     SectionTitle(stringResource(R.string.quran_downloads_study_group))
     PackGroup(StudyBooks.optional.filter { it.kind == StudyKind.ASBAB || it.kind == StudyKind.AHKAM }, packs, prefs.wifiOnly, downloads)
 }

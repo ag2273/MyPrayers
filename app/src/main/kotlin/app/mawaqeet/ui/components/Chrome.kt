@@ -21,6 +21,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,16 +34,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import app.mawaqeet.ui.theme.LocalSkin
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.mawaqeet.R
+import app.mawaqeet.ui.theme.LocalSkin
 
 /** The corner radius of cards (the redesign uses one radius everywhere). */
 val CardShape = RoundedCornerShape(22.dp)
@@ -240,12 +247,40 @@ fun SegmentedChoice(segments: List<Segment>, modifier: Modifier = Modifier) {
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                val style = MaterialTheme.typography.titleSmall
                 Text(
                     segment.label,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = style,
                     color = if (segment.selected) colors.onPrimary else colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    autoSize = WholeWords(style.fontSize * 0.75f, style.fontSize),
                 )
             }
         }
     }
+}
+
+/**
+ * Steps a label down from [max] towards [min] until it fits in two lines without breaking a word: four segments on a
+ * 360dp phone leave too little room for a long single word («Revelation») at full size.
+ */
+private class WholeWords(private val min: TextUnit, private val max: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        var size = max.value
+        while (size > min.value) {
+            val layout = performLayout(constraints, text, size.sp)
+            val whole = (0 until layout.lineCount).all { line ->
+                val end = layout.getLineEnd(line)
+                end >= text.length || text[end - 1].isWhitespace() || text[end].isWhitespace()
+            }
+            if (whole && !layout.didOverflowHeight && !layout.didOverflowWidth) return size.sp
+            size -= 0.5f
+        }
+        return min
+    }
+
+    override fun equals(other: Any?) = other is WholeWords && other.min == min && other.max == max
+
+    override fun hashCode() = 31 * min.hashCode() + max.hashCode()
 }

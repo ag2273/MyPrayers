@@ -901,8 +901,8 @@
     <string name="shortcut_continue_reading">تابع القراءة</string>
     <string name="shortcut_continue_reading_long">تابع قراءة القرآن</string>
     <string name="quran_page_description">صفحة %1$s من المصحف، %2$s</string>
-    <string name="about_use_quran_foundation">صفحات مصحف المدينة ونص القرآن</string>
-    <string name="about_use_quranpedia">التفسير الميسر (مجمع الملك فهد)</string>
+    <string name="about_use_quran_foundation">صفحات مصحف المدينة ونص القرآن، وترجمة صحيح إنترناشونال</string>
+    <string name="about_use_quranpedia">التفاسير (الميسر، السعدي، ابن كثير، الطبري، البغوي، الجلالين)، والإعراب (المجتبى للخراط، التبيان للعكبري، إعراب القرآن للنحاس)، وأسباب النزول للواحدي، والأحكام (القرطبي، الجصاص)</string>
     <string name="quran_verse_action">خيارات الآية %1$s من سورة %2$s</string>
     <string name="quran_verse_title">سورة %1$s · الآية %2$s</string>
     <string name="quran_verse_tafsir">التفسير</string>
@@ -945,6 +945,10 @@
     <string name="quran_text_mode_title">وضع النص · صفحة %1$s</string>
     <string name="quran_text_smaller">تصغير الخط</string>
     <string name="quran_text_larger">تكبير الخط</string>
+    <string name="quran_verse_irab">الإعراب</string>
+    <string name="quran_irab_none">لا يوجد إعراب لهذه الآية في هذا الكتاب.</string>
+    <string name="quran_irab_missing">كتب الإعراب غير محمّلة بعد. حمّل واحدًا منها ليعمل دون إنترنت:</string>
+    <string name="quran_downloads_irab_group">الإعراب</string>
     <string name="quran_verse_asbab">أسباب النزول</string>
     <string name="quran_verse_ahkam">الأحكام</string>
     <string name="quran_asbab_none">لا توجد رواية في سبب نزول هذه الآية.</string>
