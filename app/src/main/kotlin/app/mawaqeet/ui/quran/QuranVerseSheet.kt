@@ -8,6 +8,17 @@ import android.os.Build
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import app.mawaqeet.core.HighlightColour
+import app.mawaqeet.core.VerseAnnotation
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
@@ -155,30 +166,50 @@ fun QuranVerseSheet(
     packs: StudyPacks,
     onVerse: (VerseKey) -> Unit,
     onDismiss: () -> Unit,
+    /** What the reader keeps about [verse] (#122), or null for nothing yet. */
+    annotation: VerseAnnotation? = null,
+    /** Changes what is kept about the verse; the app stores it. */
+    onAnnotate: ((VerseAnnotation) -> VerseAnnotation) -> Unit = {},
 ) {
-    var section by rememberSaveable { mutableStateOf<StudySection?>(null) }
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = section != null)
+    var view by rememberSaveable { mutableStateOf<String?>(null) }
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = view != null)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
-        VerseSheetContent(verse, study, defaultTafsir, packs, section, onSection = { section = it }, onVerse = onVerse)
+        VerseSheetContent(
+            verse, study, defaultTafsir, packs,
+            view = view,
+            onView = { view = it },
+            onVerse = onVerse,
+            annotation = annotation,
+            onAnnotate = onAnnotate,
+        )
     }
 }
 
-/** What the verse sheet holds: the verse and its tools, or the study view on [section]. */
+/** The note editor's name among the sheet's views; the others are the [StudySection] names. */
+internal const val NOTE_VIEW = "note"
+
+/** What the verse sheet holds: the verse and its tools ([view] null), a study section by name, or the note editor. */
 @Composable
 internal fun VerseSheetContent(
     verse: VerseKey,
     study: VerseStudy,
     defaultTafsir: Int,
     packs: StudyPacks,
-    section: StudySection?,
-    onSection: (StudySection) -> Unit,
+    view: String?,
+    onView: (String?) -> Unit,
     onVerse: (VerseKey) -> Unit,
+    annotation: VerseAnnotation? = null,
+    onAnnotate: ((VerseAnnotation) -> VerseAnnotation) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-        if (section != null) {
-            StudyView(verse, study, section, defaultTafsir, packs, onSection = onSection, onVerse = onVerse)
-        } else {
-            VerseActions(verse, study, onStudy = onSection)
+        val section = StudySection.entries.firstOrNull { it.name == view }
+        when {
+            section != null -> StudyView(verse, study, section, defaultTafsir, packs, onSection = { onView(it.name) }, onVerse = onVerse)
+            view == NOTE_VIEW -> NoteEditor(verse, annotation?.note.orEmpty(), onSave = { text ->
+                onAnnotate { it.copy(note = text.trim().ifEmpty { null }) }
+                onView(null)
+            }, onCancel = { onView(null) })
+            else -> VerseActions(verse, study, annotation, onAnnotate, onStudy = { onView(it.name) }, onNote = { onView(NOTE_VIEW) })
         }
     }
 }
@@ -196,7 +227,14 @@ private fun VerseTitle(verse: VerseKey) {
 }
 
 @Composable
-private fun VerseActions(verse: VerseKey, study: VerseStudy, onStudy: (StudySection) -> Unit) {
+private fun VerseActions(
+    verse: VerseKey,
+    study: VerseStudy,
+    annotation: VerseAnnotation?,
+    onAnnotate: ((VerseAnnotation) -> VerseAnnotation) -> Unit,
+    onStudy: (StudySection) -> Unit,
+    onNote: () -> Unit,
+) {
     val context = LocalContext.current
     val text by produceState<String?>(null, verse) { value = withContext(Dispatchers.IO) { study.text(verse) } }
     val shared = text?.let { shareText(verse, it) }
@@ -214,11 +252,25 @@ private fun VerseActions(verse: VerseKey, study: VerseStudy, onStudy: (StudySect
                 modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
             )
         }
-        // Four to a row, as on the design; the later tools (i'rab, bookmarks, notes, recitation) join this grid.
+        // Four to a row, as on the design; i'rab and recitation join this grid later.
         val tiles = listOf<@Composable (Modifier) -> Unit>(
             { m -> ActionTile(R.drawable.ic_book, stringResource(R.string.quran_verse_tafsir), true, m) { onStudy(StudySection.TAFSIR) } },
             { m -> ActionTile(R.drawable.ic_info, stringResource(R.string.quran_verse_asbab), true, m) { onStudy(StudySection.ASBAB) } },
             { m -> ActionTile(R.drawable.ic_scale, stringResource(R.string.quran_verse_ahkam), true, m) { onStudy(StudySection.AHKAM) } },
+            { m ->
+                val on = annotation?.bookmarked == true
+                ActionTile(
+                    if (on) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
+                    stringResource(if (on) R.string.quran_verse_bookmarked else R.string.quran_verse_bookmark),
+                    true,
+                    m,
+                    selected = on,
+                ) { onAnnotate { it.copy(bookmarked = !on) } }
+            },
+            { m ->
+                val has = !annotation?.note.isNullOrBlank()
+                ActionTile(R.drawable.ic_note, stringResource(if (has) R.string.quran_verse_note_edit else R.string.quran_verse_note), true, m, selected = has, onClick = onNote)
+            },
             { m ->
                 // Copy and share share one tile, as on the design; it opens a small menu with both.
                 var menu by remember { mutableStateOf(false) }
@@ -254,6 +306,7 @@ private fun VerseActions(verse: VerseKey, study: VerseStudy, onStudy: (StudySect
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        HighlightRow(annotation?.colour) { colour -> onAnnotate { it.copy(colour = colour) } }
     }
 }
 
@@ -265,20 +318,29 @@ private fun copy(context: Context, text: String, copied: String) {
 }
 
 @Composable
-private fun ActionTile(@DrawableRes icon: Int, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ActionTile(
+    @DrawableRes icon: Int,
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
     val skin = LocalSkin.current
     val alpha = if (enabled) 1f else 0.4f
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, skin.line, RoundedCornerShape(16.dp))
+            .then(if (selected) Modifier.background(skin.accentSoft) else Modifier)
+            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else skin.line, RoundedCornerShape(16.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .heightIn(min = 72.dp)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
+        val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
@@ -470,5 +532,108 @@ private fun PackList(section: StudySection, missing: List<StudyBook>, packs: Stu
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** A highlight's swatch colour in the sheet (solid, unlike the see-through page colour). */
+private fun HighlightColour.swatch(): Color = when (this) {
+    HighlightColour.AMBER -> Color(0xFFE9B867)
+    HighlightColour.TEAL -> Color(0xFF7FB5AC)
+    HighlightColour.ROSE -> Color(0xFFD99AA4)
+    HighlightColour.SKY -> Color(0xFF8CB4DC)
+}
+
+@get:StringRes
+val HighlightColour.label: Int
+    get() = when (this) {
+        HighlightColour.AMBER -> R.string.quran_highlight_amber
+        HighlightColour.TEAL -> R.string.quran_highlight_teal
+        HighlightColour.ROSE -> R.string.quran_highlight_rose
+        HighlightColour.SKY -> R.string.quran_highlight_sky
+    }
+
+/** «تظليل» and the four colours; the chosen one is ringed and a second tap on it removes the highlight. */
+@Composable
+private fun HighlightRow(current: HighlightColour?, onPick: (HighlightColour?) -> Unit) {
+    val skin = LocalSkin.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(skin.surfaceStrong)
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_highlight), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Text(
+            stringResource(R.string.quran_highlight),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 8.dp).weight(1f),
+        )
+        Row(Modifier.selectableGroup()) {
+            HighlightColour.entries.forEach { colour ->
+                val chosen = colour == current
+                val name = stringResource(colour.label)
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .selectable(chosen, role = Role.RadioButton) { onPick(if (chosen) null else colour) }
+                        .semantics { contentDescription = name },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(if (chosen) 30.dp else 26.dp)
+                            .border(if (chosen) 2.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else skin.line, CircleShape)
+                            .padding(if (chosen) 3.dp else 0.dp)
+                            .background(colour.swatch(), CircleShape),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Writing a private note on the verse: it stays on this phone, in «علاماتي» and the Backup File. */
+@Composable
+private fun NoteEditor(verse: VerseKey, note: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
+    val f = LocalDisplayFormatter.current
+    val arabic = LocalConfiguration.current.locales[0].language == "ar"
+    var text by rememberSaveable(verse) { mutableStateOf(note) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.quran_note_title, QuranIndex.surahName(verse.surah, arabic), f.number(verse.ayah)),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            if (note.isNotBlank()) {
+                IconButton(onClick = { onSave("") }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_trash),
+                        contentDescription = stringResource(R.string.quran_note_delete),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text(stringResource(R.string.quran_note_label)) },
+            minLines = 5,
+            maxLines = 10,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            stringResource(R.string.quran_note_private),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
+            Button(onClick = { onSave(text) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.quran_note_save)) }
+        }
     }
 }

@@ -105,11 +105,11 @@ interface QuranFinder {
 /** How many results a search shows at most. */
 const val SEARCH_LIMIT = 200
 
-private val HafsText = FontFamily(Font(R.font.kfgqpc_hafs))
+internal val HafsText = FontFamily(Font(R.font.kfgqpc_hafs))
 
-/** The bar over the page once it is tapped: where the reader is, and the way to the index and to search. */
+/** The bar over the page once it is tapped: where the reader is, and the way to the index, search and «علاماتي». */
 @Composable
-fun QuranToolsBar(title: String, onIndex: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
+fun QuranToolsBar(title: String, onIndex: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, onMarks: () -> Unit = {}) {
     val skin = LocalSkin.current
     Row(
         modifier
@@ -137,6 +137,9 @@ fun QuranToolsBar(title: String, onIndex: () -> Unit, onSearch: () -> Unit, modi
         IconButton(onClick = onSearch) {
             Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.quran_tools_search), modifier = Modifier.size(22.dp))
         }
+        IconButton(onClick = onMarks) {
+            Icon(painterResource(R.drawable.ic_bookmark), contentDescription = stringResource(R.string.quran_tools_marks), modifier = Modifier.size(22.dp))
+        }
     }
 }
 
@@ -152,7 +155,7 @@ fun quranPlaceTitle(page: Int, pages: QuranPages?): String {
 }
 
 @Composable
-private fun PanelHeader(title: String, onClose: () -> Unit, actions: @Composable () -> Unit = {}) {
+internal fun PanelHeader(title: String, onClose: () -> Unit, actions: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

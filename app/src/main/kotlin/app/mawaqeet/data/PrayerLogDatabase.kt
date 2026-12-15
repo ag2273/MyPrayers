@@ -158,24 +158,56 @@ internal interface AdhkarDao {
 }
 
 /**
+ * One verse's Verse Annotation (#122, core `VerseAnnotation`): its highlight colour by name (or null), bookmark and
+ * private note. [editedAt] is epoch milliseconds. A verse with nothing kept has no row.
+ */
+@Entity(tableName = "verse_annotation", primaryKeys = ["surah", "ayah"])
+internal data class VerseAnnotationEntry(
+    val surah: Int,
+    val ayah: Int,
+    val colour: String?,
+    val bookmarked: Boolean,
+    val note: String?,
+    @ColumnInfo(name = "edited_at") val editedAt: Long,
+)
+
+/** Blocking queries: call them off the main thread. */
+@Dao
+internal interface VerseAnnotationDao {
+    @Query("SELECT * FROM verse_annotation ORDER BY surah, ayah")
+    fun all(): List<VerseAnnotationEntry>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun put(entry: VerseAnnotationEntry)
+
+    @Query("DELETE FROM verse_annotation WHERE surah = :surah AND ayah = :ayah")
+    fun delete(surah: Int, ayah: Int)
+
+    @Query("DELETE FROM verse_annotation")
+    fun deleteAll()
+}
+
+/**
  * The local database holding the Prayer Log, the first-use date, the past places of Prayer Days, and the Adhkar
  * progress and Adhkar Record (in this same file, so they share the Prayer Log's backup and device-transfer rules).
  * Every schema change bumps [version] with a migration (version 2 added `past_place`, version 3 the adhkar
- * tables, version 4 `adhkar_first_use`; all auto-migrations).
+ * tables, version 4 `adhkar_first_use`, version 5 `verse_annotation`; all auto-migrations).
  */
 @Database(
     entities = [
         PrayerLogEntry::class, FirstUse::class, PastPlaceEntry::class,
-        AdhkarProgressEntry::class, AdhkarRecordEntry::class, AdhkarFirstUse::class,
+        AdhkarProgressEntry::class, AdhkarRecordEntry::class, AdhkarFirstUse::class, VerseAnnotationEntry::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class PrayerLogDatabase : RoomDatabase() {
     internal abstract fun dao(): PrayerLogDao
 
     internal abstract fun adhkarDao(): AdhkarDao
+
+    internal abstract fun annotationDao(): VerseAnnotationDao
 
     companion object {
         const val FILE_NAME = "prayer_log.db"

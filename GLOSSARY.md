@@ -141,7 +141,7 @@ Recordings of the adhkar, read aloud, that the user can listen to in an Adhkar S
 _Avoid_: Adhkar sounds, voice pack, TTS
 
 **Backup File**:
-One JSON file «mawaqeet-backup-YYYY-MM-DD.json» the user exports from Settings → Backup «النسخة الاحتياطية» and saves wherever they choose with the system file picker. It holds every setting (alerts, reminders, display, widgets), the location and Calculation Method, the Prayer Log (with its first-use date and past places) and the Adhkar Record (with its first-use date); never Custom Adhan files, which the user picks again. Restoring one replaces every setting with the file's and merges its records with the phone's: anything marked on either side stays marked. It is made only when the user asks and the app never sends it anywhere. It is not Android's cloud backup or a device-to-device transfer, which follow the backup rules.
+One JSON file «mawaqeet-backup-YYYY-MM-DD.json» the user exports from Settings → Backup «النسخة الاحتياطية» and saves wherever they choose with the system file picker. It holds every setting (alerts, reminders, display, widgets), the location and Calculation Method, the Prayer Log (with its first-use date and past places), the Adhkar Record (with its first-use date) and the Verse Annotations; never Custom Adhan files, which the user picks again. Restoring one replaces every setting with the file's and merges its records with the phone's: anything marked on either side stays marked, and for a verse annotated on both sides the newer edit wins. It is made only when the user asks and the app never sends it anywhere. It is not Android's cloud backup or a device-to-device transfer, which follow the backup rules.
 _Avoid_: Backup (alone, for the file), export, archive, sync
 
 **Clock Widget**:
@@ -175,3 +175,7 @@ _Avoid_: Voluntary fast (in code), nafl fast, optional fast
 **Forbidden Fast Day**:
 A day on which fasting is forbidden: Eid al-Fitr, Eid al-Adha and the three days of Tashreeq (1 Shawwal, 10–13 Dhu al-Hijjah). It is never a Sunnah Fast, so 13 Dhu al-Hijjah is no white day and a Monday of Tashreeq no Monday fast.
 _Avoid_: Eid days (Tashreeq is included), haram day
+
+**Verse Annotation**:
+What the reader keeps about one verse of the Mushaf: a highlight in one of four colours «تظليل» (drawn behind the verse's words on its page), a bookmark «علامة», and a private note «ملاحظة», any of them, set from the verse sheet a long press opens. All of them are listed in «علاماتي», which opens each verse on its page. They live only on this phone, need no account, and travel in the Backup File.
+_Avoid_: Favourite, tag, comment

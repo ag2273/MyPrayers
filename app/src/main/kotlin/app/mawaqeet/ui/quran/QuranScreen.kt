@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mawaqeet.R
+import app.mawaqeet.core.HighlightColour
 import app.mawaqeet.core.Spreads
 import app.mawaqeet.core.PageMode
 import androidx.compose.runtime.key
@@ -123,12 +124,14 @@ fun QuranScreen(
     /** The verse a long press chose; it is marked while its sheet is open. */
     selected: app.mawaqeet.core.VerseKey? = null,
     onVerseLongPress: (app.mawaqeet.core.VerseKey) -> Unit = {},
+    /** The reader's highlighted verses (#122), drawn behind their words. */
+    highlights: Map<app.mawaqeet.core.VerseKey, HighlightColour> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val tap by rememberUpdatedState(onTap)
     val longPress by rememberUpdatedState(onVerseLongPress)
     val handlers = remember { VerseHandlers({ tap() }, { longPress(it) }) }
-    CompositionLocalProvider(LocalMarkedVerse provides (selected ?: jump?.verse), LocalVerseHandlers provides handlers) {
+    CompositionLocalProvider(LocalMarkedVerse provides (selected ?: jump?.verse), LocalVerseHandlers provides handlers, LocalHighlights provides highlights) {
     BoxWithConstraints(modifier.fillMaxSize().background(paper.paper)) {
         val facing = pageMode.facingPages(wide = maxWidth > maxHeight)
         // A new pager when the layout changes (turning the phone), opening where the reader is now.
@@ -177,6 +180,16 @@ fun QuranScreen(
 private class VerseHandlers(val onTap: () -> Unit, val onLongPress: (app.mawaqeet.core.VerseKey) -> Unit)
 
 private val LocalVerseHandlers = androidx.compose.runtime.staticCompositionLocalOf<VerseHandlers?> { null }
+
+private val LocalHighlights = androidx.compose.runtime.compositionLocalOf<Map<app.mawaqeet.core.VerseKey, HighlightColour>> { emptyMap() }
+
+/** A highlight's colour on the page: see-through, so the words stay as readable as on bare paper. */
+fun HighlightColour.onPaper(night: Boolean): Color = when (this) {
+    HighlightColour.AMBER -> Color(0xFFE0A246).copy(alpha = if (night) 0.40f else 0.34f)
+    HighlightColour.TEAL -> (if (night) Color(0xFF5FB3A6) else Color(0xFF1F6F66)).copy(alpha = if (night) 0.34f else 0.22f)
+    HighlightColour.ROSE -> Color(0xFFC96A78).copy(alpha = if (night) 0.40f else 0.30f)
+    HighlightColour.SKY -> Color(0xFF508CC8).copy(alpha = if (night) 0.42f else 0.27f)
+}
 
 /** The verse the reader came to from the index or search, or chose by a long press: its words are marked on its page. */
 private val LocalMarkedVerse = androidx.compose.runtime.compositionLocalOf<app.mawaqeet.core.VerseKey?> { null }
@@ -361,6 +374,8 @@ private fun PageLines(page: MushafPage, font: FontFamily, paper: PagePaper) {
         ) {
             val marked = LocalMarkedVerse.current
             val handlers = LocalVerseHandlers.current
+            val highlights = LocalHighlights.current
+            val night = paper == PagePaper.Night
             page.lines.forEach { line ->
                 Box(Modifier.fillMaxWidth().height(lineHeight), contentAlignment = Alignment.Center) {
                     when (line) {
@@ -370,7 +385,12 @@ private fun PageLines(page: MushafPage, font: FontFamily, paper: PagePaper) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             line.words.forEach { w ->
-                                val mark = if (w.verse == marked) Modifier.background(paper.rule.copy(alpha = 0.3f), RoundedCornerShape(4.dp)) else Modifier
+                                val highlight = highlights[w.verse]
+                                val mark = when {
+                                    w.verse == marked -> Modifier.background(paper.rule.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                                    highlight != null -> Modifier.background(highlight.onPaper(night), RoundedCornerShape(4.dp))
+                                    else -> Modifier
+                                }
                                 // A long press on any word of a verse opens that verse's sheet; a tap still shows the bars.
                                 val press = if (handlers == null) Modifier else Modifier.pointerInput(w.verse) {
                                     detectTapGestures(onTap = { handlers.onTap() }, onLongPress = { handlers.onLongPress(w.verse) })

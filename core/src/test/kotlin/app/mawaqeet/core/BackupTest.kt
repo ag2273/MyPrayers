@@ -33,6 +33,10 @@ class BackupTest {
             firstUse = LocalDate.parse("2026-10-01"),
             completed = mapOf(LocalDate.parse("2026-11-08") to setOf("morning", "after-prayer:FAJR")),
         ),
+        quranAnnotations = listOf(
+            VerseAnnotation(VerseKey(2, 255), bookmarked = true, editedAt = Instant.parse("2026-12-02T08:00:00Z")),
+            VerseAnnotation(VerseKey(18, 10), HighlightColour.ROSE, note = "دعاء أهل الكهف", editedAt = Instant.parse("2026-12-01T10:00:00Z")),
+        ),
     )
 
     @Test
@@ -70,13 +74,17 @@ class BackupTest {
                 "completed": {
                   "2026-11-08": ["after-prayer:FAJR", "morning"]
                 }
-              }
+              },
+              "quranAnnotations": [
+                { "verse": "2:255", "colour": null, "bookmark": true, "note": null, "editedAt": "2026-12-02T08:00:00Z" },
+                { "verse": "18:10", "colour": "ROSE", "bookmark": false, "note": "دعاء أهل الكهف", "editedAt": "2026-12-01T10:00:00Z" }
+              ]
             }
         """.trimIndent()
         assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)))
         // Keys in order, so two exports of the same data are the same file.
         assertEquals(
-            listOf("format", "version", "exportedAt", "settings", "prayerLog", "adhkarRecord"),
+            listOf("format", "version", "exportedAt", "settings", "prayerLog", "adhkarRecord", "quranAnnotations"),
             Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).let { (it as kotlinx.serialization.json.JsonObject).keys.toList() },
         )
     }
@@ -93,7 +101,8 @@ class BackupTest {
                 {
                   "format": "mawaqeet-backup", "version": 1, "exportedAt": "2026-11-12T00:00:00Z", "settings": {},
                   "prayerLog": { "firstUse": null, "prayed": {}, "pastPlaces": [] },
-                  "adhkarRecord": { "firstUse": null, "completed": {} }
+                  "adhkarRecord": { "firstUse": null, "completed": {} },
+                  "quranAnnotations": []
                 }
                 """.trimIndent(),
             ),
@@ -280,5 +289,62 @@ class BackupTest {
         val file = withPlaces(PastPlace(LocalDate.parse("2026-06-01"), makkah), PastPlace(LocalDate.parse("2026-10-01"), riyadh))
 
         assertEquals(file.prayerLog.pastPlaces, restored(Backup.export(file, Instant.EPOCH)).prayerLog.pastPlaces.sortedBy { it.until })
+    }
+
+    private fun note(surah: Int, ayah: Int, at: String, colour: HighlightColour? = null, bookmark: Boolean = false, text: String? = null) =
+        VerseAnnotation(VerseKey(surah, ayah), colour, bookmark, text, Instant.parse(at))
+
+    @Test
+    fun `verse annotations from the file and the phone are all kept, and the newer edit of a verse wins`() {
+        val file = nothing.copy(
+            quranAnnotations = listOf(
+                note(1, 1, "2026-12-01T00:00:00Z", HighlightColour.AMBER),
+                note(2, 2, "2026-12-05T00:00:00Z", text = "from the file, newer"),
+                note(3, 3, "2026-12-01T00:00:00Z", bookmark = true),
+            ),
+        )
+        val phone = nothing.copy(
+            quranAnnotations = listOf(
+                note(2, 2, "2026-12-03T00:00:00Z", text = "on the phone, older"),
+                note(3, 3, "2026-12-04T00:00:00Z", HighlightColour.SKY),
+                note(4, 4, "2026-12-02T00:00:00Z", HighlightColour.TEAL),
+            ),
+        )
+
+        val merged = restored(Backup.export(file, Instant.parse("2026-12-10T00:00:00Z")), phone).quranAnnotations
+
+        assertEquals(
+            listOf(
+                note(1, 1, "2026-12-01T00:00:00Z", HighlightColour.AMBER),
+                note(2, 2, "2026-12-05T00:00:00Z", text = "from the file, newer"),
+                note(3, 3, "2026-12-04T00:00:00Z", HighlightColour.SKY),
+                note(4, 4, "2026-12-02T00:00:00Z", HighlightColour.TEAL),
+            ),
+            merged,
+        )
+    }
+
+    @Test
+    fun `a file from before verse annotations keeps the phone's`() {
+        val old = file(
+            """
+            {"format":"mawaqeet-backup","version":1,"exportedAt":"2026-11-12T00:00:00Z","settings":{},
+             "prayerLog":{"firstUse":null,"prayed":{},"pastPlaces":[]},"adhkarRecord":{"firstUse":null,"completed":{}}}
+            """,
+        )
+        val phone = nothing.copy(quranAnnotations = listOf(note(2, 255, "2026-12-01T00:00:00Z", bookmark = true)))
+        assertEquals(phone.quranAnnotations, restored(old, phone).quranAnnotations)
+    }
+
+    @Test
+    fun `an annotation naming no verse makes the file damaged`() {
+        val bad = file(
+            """
+            {"format":"mawaqeet-backup","version":1,"exportedAt":"2026-11-12T00:00:00Z","settings":{},
+             "prayerLog":{"firstUse":null,"prayed":{},"pastPlaces":[]},"adhkarRecord":{"firstUse":null,"completed":{}},
+             "quranAnnotations":[{"verse":"1:8","colour":null,"bookmark":true,"note":null,"editedAt":"2026-12-01T00:00:00Z"}]}
+            """,
+        )
+        assertEquals(RestoreResult.Damaged, Backup.restore(bad, nothing))
     }
 }

@@ -23,6 +23,7 @@ import app.mawaqeet.data.BackupFiles
 import app.mawaqeet.data.LocationUpdater
 import app.mawaqeet.data.PrayerLogDatabase
 import app.mawaqeet.data.RoomAdhkarRepository
+import app.mawaqeet.data.RoomVerseAnnotations
 import app.mawaqeet.data.RoomPrayerLogRepository
 import app.mawaqeet.data.SettingsRepository
 import app.mawaqeet.widget.Widgets
@@ -48,6 +49,9 @@ class MawaqeetApplication : Application() {
 
     /** The one Adhkar repository in the process (same database file as the Prayer Log, same backup rules). */
     val adhkar: RoomAdhkarRepository by lazy { RoomAdhkarRepository(database) }
+
+    /** The reader's highlights, bookmarks and notes in the Mushaf (#122). */
+    val verseAnnotations: RoomVerseAnnotations by lazy { RoomVerseAnnotations(database, Clock.systemUTC()) }
 
     /** The bundled adhkar (asset `adhkar.tsv`). Small, but first touch it off the main thread. */
     val adhkarCatalog: AdhkarCatalog by lazy { assets.open(ADHKAR_ASSET).use(AdhkarCatalog::read) }
@@ -98,7 +102,7 @@ class MawaqeetApplication : Application() {
      * lose their permission, and the alerts and every widget follow the restored settings and records at once.
      */
     val backup: BackupFiles by lazy {
-        BackupFiles(settings, prayerLog, adhkar, database, Clock.systemUTC()) { released ->
+        BackupFiles(settings, prayerLog, adhkar, verseAnnotations, database, Clock.systemUTC()) { released ->
             CustomAdhanFiles.release(this, released)
             AlertRescheduler.reschedule(this)
             Widgets.refreshAll(this)

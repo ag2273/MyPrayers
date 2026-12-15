@@ -40,6 +40,7 @@ class BackupFiles(
     private val settings: SettingsRepository,
     private val prayerLog: RoomPrayerLogRepository,
     private val adhkar: RoomAdhkarRepository,
+    private val annotations: RoomVerseAnnotations,
     private val database: PrayerLogDatabase,
     private val clock: Clock,
     /**
@@ -50,7 +51,7 @@ class BackupFiles(
 ) {
     /** Everything the Backup File carries, as stored now. */
     suspend fun snapshot(): BackupSnapshot = withContext(Dispatchers.IO) {
-        BackupSnapshot(settings.backupSettings(), prayerLog.backup(), adhkar.backup())
+        BackupSnapshot(settings.backupSettings(), prayerLog.backup(), adhkar.backup(), annotations.all())
     }
 
     /**
@@ -89,6 +90,7 @@ class BackupFiles(
         database.runInTransaction {
             prayerLog.restore(merged.prayerLog)
             adhkar.restore(merged.adhkarRecord)
+            annotations.restore(merged.quranAnnotations)
         }
         val released = settings.restoreSettings(merged.settings)
         afterRestore(released)

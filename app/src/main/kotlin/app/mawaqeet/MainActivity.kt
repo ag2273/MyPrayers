@@ -71,6 +71,8 @@ import app.mawaqeet.quran.ContinueReadingShortcut
 import app.mawaqeet.ui.quran.QuranVerseSheet
 import app.mawaqeet.ui.quran.libraryStudy
 import app.mawaqeet.ui.quran.StudyPacks
+import app.mawaqeet.ui.quran.QuranMarksScreen
+import app.mawaqeet.ui.quran.libraryMarks
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.mawaqeet.ui.quran.QuranPages
 import app.mawaqeet.ui.quran.QuranToolsBar
@@ -664,7 +666,13 @@ class MainActivity : AppCompatActivity() {
                         }
                         startPage?.let { start ->
                             Box(Modifier.fillMaxSize()) {
+                            val annotationMap by app.verseAnnotations.annotations.collectAsState()
+                            LaunchedEffect(Unit) { withContext(Dispatchers.IO) { app.verseAnnotations.load() } }
+                            val highlights = remember(annotationMap) {
+                                annotationMap.orEmpty().mapNotNull { (verse, a) -> a.colour?.let { verse to it } }.toMap()
+                            }
                             QuranScreen(
+                                highlights = highlights,
                                 source = { app.quran.page(it) },
                                 fonts = { app.quranFiles.file(it) },
                                 startPage = start,
@@ -691,6 +699,7 @@ class MainActivity : AppCompatActivity() {
                                     title = quranPlaceTitle(quranPage.takeIf { it > 0 } ?: start, quranPages),
                                     onIndex = { quranPanel = "index" },
                                     onSearch = { quranPanel = "search" },
+                                    onMarks = { quranPanel = "marks" },
                                 )
                             }
                             val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }
@@ -701,6 +710,8 @@ class MainActivity : AppCompatActivity() {
                                 QuranVerseSheet(
                                     verse, study, quranDisplay.defaultTafsir,
                                     packs = StudyPacks(packStates, downloadPrefs.wifiOnly, app.quranDownloads::startPack),
+                                    annotation = annotationMap?.get(verse),
+                                    onAnnotate = { change -> scope.launch(Dispatchers.IO) { app.verseAnnotations.edit(verse, change) } },
                                     onVerse = { quranSelected = it },
                                     onDismiss = { quranSelected = null },
                                 )
@@ -708,6 +719,12 @@ class MainActivity : AppCompatActivity() {
                             when (quranPanel) {
                                 "index" -> QuranIndexScreen(finder, onOpen = open, onClose = { quranPanel = null })
                                 "search" -> QuranSearchScreen(finder, onOpen = open, onClose = { quranPanel = null })
+                                "marks" -> QuranMarksScreen(
+                                    annotationMap.orEmpty().values.toList(),
+                                    remember { libraryMarks(app.quran) },
+                                    onOpen = open,
+                                    onClose = { quranPanel = null },
+                                )
                             }
                             }
                         }
