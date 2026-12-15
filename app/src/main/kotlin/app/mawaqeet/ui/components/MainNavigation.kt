@@ -28,6 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -86,6 +93,11 @@ fun MainScaffold(
     onSelect: (Tab) -> Unit,
     topBar: TopBar? = null,
     showTabBar: Boolean = true,
+    /**
+     * The tab bar floats over the content instead of pushing it up, so the content keeps its size when the bar comes
+     * and goes (the Quran page must not jump). The content learns how much the bar covers from [LocalTabBarCover].
+     */
+    tabBarOverContent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     BackHandler(enabled = selected != Tab.TODAY) { onSelect(Tab.TODAY) }
@@ -94,9 +106,31 @@ fun MainScaffold(
         topBar = { if (topBar != null) MainTopBar(topBar) },
         bottomBar = { if (showTabBar) FloatingTabBar(selected, onSelect) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) { content() }
+        if (tabBarOverContent) {
+            // The bottom stays where it is without the bar: above the system's navigation area.
+            val direction = LocalLayoutDirection.current
+            val rest = ScaffoldDefaults.contentWindowInsets.asPaddingValues().calculateBottomPadding()
+            val cover = (padding.calculateBottomPadding() - rest).coerceAtLeast(0.dp)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = padding.calculateStartPadding(direction),
+                        end = padding.calculateEndPadding(direction),
+                        top = padding.calculateTopPadding(),
+                        bottom = rest,
+                    ),
+            ) {
+                CompositionLocalProvider(LocalTabBarCover provides cover) { content() }
+            }
+        } else {
+            Box(Modifier.fillMaxSize().padding(padding)) { content() }
+        }
     }
 }
+
+/** How much of the content's foot the floating tab bar covers when it floats over the content; zero otherwise. */
+val LocalTabBarCover = compositionLocalOf { 0.dp }
 
 private val BarShape = RoundedCornerShape(22.dp)
 
@@ -265,7 +299,7 @@ private fun SquareButton(description: String, onClick: () -> Unit, content: @Com
  * Steps a one-line label down from [max] to [min] until its drawn line fits its box. Unlike StepBased it measures the
  * line itself: Arabic glyphs can draw a little wider than the width the layout reports as overflowing.
  */
-private class FitsLine(private val min: androidx.compose.ui.unit.TextUnit, private val max: androidx.compose.ui.unit.TextUnit) : TextAutoSize {
+internal class FitsLine(private val min: androidx.compose.ui.unit.TextUnit, private val max: androidx.compose.ui.unit.TextUnit) : TextAutoSize {
     override fun androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope.getFontSize(
         constraints: androidx.compose.ui.unit.Constraints,
         text: androidx.compose.ui.text.AnnotatedString,
