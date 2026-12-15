@@ -137,15 +137,17 @@ private fun FloatingTabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                     tint = if (on) colors.primary else colors.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
-                // Five tabs share the bar: at the largest text sizes a long label («الإعدادات») steps down to fit on one line.
-                val label = MaterialTheme.typography.labelMedium
+                // Five tabs share the bar: at the largest text sizes a long label («الإعدادات») steps down to fit on one
+                // line, as far as 9sp at the phone's normal text size (the scale would otherwise keep it too wide at 200%).
+                val label = MaterialTheme.typography.labelMedium.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified)
+                val smallest = minOf(8f, 9f / LocalDensity.current.fontScale).sp
                 Text(
                     stringResource(tab.label),
                     style = label,
                     color = if (on) colors.onSurface else colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = label.fontSize, stepSize = 0.5.sp),
+                    autoSize = FitsLine(smallest, label.fontSize),
                 )
             }
         }
@@ -257,4 +259,29 @@ private fun SquareButton(description: String, onClick: () -> Unit, content: @Com
     ) {
         content()
     }
+}
+
+/**
+ * Steps a one-line label down from [max] to [min] until its drawn line fits its box. Unlike StepBased it measures the
+ * line itself: Arabic glyphs can draw a little wider than the width the layout reports as overflowing.
+ */
+private class FitsLine(private val min: androidx.compose.ui.unit.TextUnit, private val max: androidx.compose.ui.unit.TextUnit) : TextAutoSize {
+    override fun androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope.getFontSize(
+        constraints: androidx.compose.ui.unit.Constraints,
+        text: androidx.compose.ui.text.AnnotatedString,
+    ): androidx.compose.ui.unit.TextUnit {
+        var size = max.value
+        while (size > min.value) {
+            val layout = performLayout(constraints, text, size.sp)
+            val fits = !layout.didOverflowWidth && !layout.didOverflowHeight &&
+                (0 until layout.lineCount).all { layout.getLineRight(it) - layout.getLineLeft(it) <= layout.size.width }
+            if (fits) return size.sp
+            size -= 0.25f
+        }
+        return min
+    }
+
+    override fun equals(other: Any?) = other is FitsLine && other.min == min && other.max == max
+
+    override fun hashCode() = 31 * min.hashCode() + max.hashCode()
 }

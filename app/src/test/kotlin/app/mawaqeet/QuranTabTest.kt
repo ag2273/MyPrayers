@@ -97,10 +97,15 @@ class QuranTabTest {
         val tabBar = hasText("القرآن") and hasClickAction()
         compose.waitUntil(3_000) { compose.onAllNodes(tabBar).fetchSemanticsNodes().isEmpty() }
 
-        compose.onNode(hasContentDescription("الفاتحة", substring = true)).performClick()
+        val page = hasContentDescription("صفحة ١ من", substring = true)
+        compose.onNode(page).performClick()
+        compose.waitUntil(3_000) { compose.onAllNodes(tabBar).fetchSemanticsNodes().size == 1 }
         compose.onNode(tabBar).assertIsDisplayed()
 
-        compose.onNode(hasContentDescription("الفاتحة", substring = true)).performClick()
+        // The bar's place title loads after it shows; let it settle before the second tap.
+        compose.waitForIdle()
+        compose.waitUntil(3_000) { compose.onAllNodes(page).fetchSemanticsNodes().size == 1 }
+        compose.onNode(page).performClick()
         compose.waitUntil(3_000) { compose.onAllNodes(tabBar).fetchSemanticsNodes().isEmpty() }
     }
 
