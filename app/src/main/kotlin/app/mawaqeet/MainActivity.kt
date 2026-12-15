@@ -69,6 +69,7 @@ import app.mawaqeet.ui.quran.QuranJump
 import app.mawaqeet.core.VerseKey
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import app.mawaqeet.ui.quran.QuranRecitationBar
 import app.mawaqeet.ui.quran.QuranRepeatSheet
 import app.mawaqeet.core.Reciters
@@ -87,7 +88,8 @@ import app.mawaqeet.ui.quran.libraryTextPages
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.mawaqeet.ui.quran.QuranPages
 import app.mawaqeet.ui.quran.QuranToolsBar
-import app.mawaqeet.ui.quran.quranPlaceTitle
+import app.mawaqeet.ui.components.LocalTabBarCover
+import app.mawaqeet.ui.quran.quranPlaceLines
 import app.mawaqeet.ui.quran.QuranIndexScreen
 import app.mawaqeet.ui.quran.QuranSearchScreen
 import app.mawaqeet.ui.quran.libraryFinder
@@ -667,6 +669,8 @@ class MainActivity : AppCompatActivity() {
                         onSelect = { tab = it },
                         topBar = if (tab == Tab.QURAN) null else topBar,
                         showTabBar = tab != Tab.QURAN || (quranBars && quranPanel == null),
+                        // Over the Mushaf the tab bar floats, so the page doesn't shrink and jump when the bars show.
+                        tabBarOverContent = tab == Tab.QURAN,
                     ) {
                     when (tab) {
                     Tab.QURAN -> {
@@ -747,8 +751,10 @@ class MainActivity : AppCompatActivity() {
                             )
                             }
                             if (quranBars && quranPanel == null && !quranDisplay.textMode) {
+                                val (placeTitle, placeSubtitle) = quranPlaceLines(quranPage.takeIf { it > 0 } ?: start, quranPages)
                                 QuranToolsBar(
-                                    title = quranPlaceTitle(quranPage.takeIf { it > 0 } ?: start, quranPages),
+                                    title = placeTitle,
+                                    subtitle = placeSubtitle,
                                     onIndex = { quranPanel = "index" },
                                     onSearch = { quranPanel = "search" },
                                     onMarks = { quranPanel = "marks" },
@@ -770,7 +776,7 @@ class MainActivity : AppCompatActivity() {
                                     onNext = app.recitation::next,
                                     onPrevious = app.recitation::previous,
                                     onStop = app.recitation::stop,
-                                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalTabBarCover.current).navigationBarsPadding(),
                                     onReciters = { quranReciters = true },
                                     onRepeat = { quranRepeat = true },
                                 )

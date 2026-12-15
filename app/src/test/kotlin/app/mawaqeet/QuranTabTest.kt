@@ -6,6 +6,8 @@ import app.mawaqeet.core.WordPart
 import app.mawaqeet.core.WordPartKind
 import app.mawaqeet.core.WordRole
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -115,6 +117,29 @@ class QuranTabTest {
         compose.waitUntil(3_000) { compose.onAllNodes(page).fetchSemanticsNodes().size == 1 }
         compose.onNode(page).performClick()
         compose.waitUntil(3_000) { compose.onAllNodes(tabBar).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w393dp-h852dp")
+    fun `showing the bars keeps the page where it was and names the surah and the juz in full`() {
+        useSite(SyntheticMushaf(), lastRead = 50)
+        openQuranTab()
+        val page = hasContentDescription("صفحة ٥٠ من", substring = true)
+        waitForPage("صفحة ٥٠")
+        val before = compose.onNode(page).fetchSemanticsNode().boundsInRoot
+
+        compose.onNode(page).performClick()
+        val tabBar = hasText("القرآن") and hasClickAction()
+        compose.waitUntil(3_000) { compose.onAllNodes(tabBar).fetchSemanticsNodes().size == 1 }
+        // The tab bar floats over the page: the page (and its header) neither shrinks nor moves.
+        assertEquals(before, compose.onNode(page).fetchSemanticsNode().boundsInRoot)
+
+        // The surah and the juz each have their own line, so neither is cut off.
+        val place = SemanticsMatcher("the bar's place title") { node ->
+            node.config.getOrElseNullable(SemanticsProperties.Text) { null }?.map { it.text } == listOf("سورة البقرة", "الجزء الأول")
+        }
+        compose.waitUntil(5_000) { compose.onAllNodes(place).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(place).assertIsDisplayed()
     }
 
     @Test

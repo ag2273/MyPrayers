@@ -66,6 +66,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
+import app.mawaqeet.ui.components.FitsLine
 import app.mawaqeet.R
 import app.mawaqeet.core.ArabicText
 import app.mawaqeet.core.QuranIndex
@@ -111,6 +113,8 @@ internal val HafsText = FontFamily(Font(R.font.kfgqpc_hafs))
 @Composable
 fun QuranToolsBar(
     title: String,
+    /** A second, smaller line under [title]: the juz. */
+    subtitle: String? = null,
     onIndex: () -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
@@ -133,13 +137,25 @@ fun QuranToolsBar(
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
+        // The surah over its juz, each on its own line and stepped down to fit whole: five buttons share the bar, so one
+        // line holding both was cut off. The column is one item for screen readers.
+        Column(
+            Modifier.weight(1f).padding(vertical = 4.dp).semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.Center,
+        ) {
+            val titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = TextUnit.Unspecified)
+            Text(title, style = titleStyle, maxLines = 1, autoSize = FitsLine(titleStyle.fontSize * 0.7f, titleStyle.fontSize))
+            if (subtitle != null) {
+                val subStyle = MaterialTheme.typography.labelMedium.copy(lineHeight = TextUnit.Unspecified)
+                Text(
+                    subtitle,
+                    style = subStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    autoSize = FitsLine(subStyle.fontSize * 0.75f, subStyle.fontSize),
+                )
+            }
+        }
         IconButton(onClick = onIndex) {
             Icon(painterResource(R.drawable.ic_list), contentDescription = stringResource(R.string.quran_tools_index), modifier = Modifier.size(22.dp))
         }
@@ -169,6 +185,17 @@ fun quranPlaceTitle(page: Int, pages: QuranPages?): String {
     val surah = stringResource(R.string.quran_surah_title, QuranIndex.surahName(pages.surahOn(page), arabic))
     val juz = stringArrayResource(R.array.quran_juz_names)[pages.juzOn(page) - 1]
     return stringResource(R.string.quran_place, surah, juz)
+}
+
+/** The surah of [page] and its juz on two lines for the tools bar, or the page number alone until the layout is known. */
+@Composable
+fun quranPlaceLines(page: Int, pages: QuranPages?): Pair<String, String?> {
+    val f = LocalDisplayFormatter.current
+    val arabic = LocalConfiguration.current.locales[0].language == "ar"
+    if (pages == null) return stringResource(R.string.quran_page_number, f.number(page)) to null
+    val surah = stringResource(R.string.quran_surah_title, QuranIndex.surahName(pages.surahOn(page), arabic))
+    val juz = stringArrayResource(R.array.quran_juz_names)[pages.juzOn(page) - 1]
+    return surah to juz
 }
 
 @Composable
