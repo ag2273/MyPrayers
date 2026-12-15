@@ -73,6 +73,8 @@ import app.mawaqeet.ui.quran.libraryStudy
 import app.mawaqeet.ui.quran.StudyPacks
 import app.mawaqeet.ui.quran.QuranMarksScreen
 import app.mawaqeet.ui.quran.libraryMarks
+import app.mawaqeet.ui.quran.QuranTextMode
+import app.mawaqeet.ui.quran.libraryTextPages
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.mawaqeet.ui.quran.QuranPages
 import app.mawaqeet.ui.quran.QuranToolsBar
@@ -671,22 +673,44 @@ class MainActivity : AppCompatActivity() {
                             val highlights = remember(annotationMap) {
                                 annotationMap.orEmpty().mapNotNull { (verse, a) -> a.colour?.let { verse to it } }.toMap()
                             }
+                            val quranPaper = when {
+                                quranDisplay.night.night(dark) -> PagePaper.Night
+                                quranDisplay.paper == PaperColour.WHITE -> PagePaper.White
+                                else -> PagePaper.Beige
+                            }
+                            val settle: (Int) -> Unit = { page ->
+                                quranPage = page
+                                scope.launch { settingsStore.setLastReadPage(page) }
+                                ContinueReadingShortcut.publish(this@MainActivity)
+                            }
+                            // Switching between pages and text opens the other on the page the reader is on.
+                            val openAt = quranPage.takeIf { it > 0 } ?: start
+                            if (quranDisplay.textMode) {
+                                QuranTextMode(
+                                    pages = remember { libraryTextPages(app.quran) },
+                                    startPage = openAt,
+                                    paper = quranPaper,
+                                    sizeStep = quranDisplay.textSize,
+                                    onSizeStep = { step -> scope.launch { settingsStore.setQuranTextSize(step) } },
+                                    onPageSettled = settle,
+                                    onPagesMode = { scope.launch { settingsStore.setQuranTextMode(false) } },
+                                    onTap = { quranBars = !quranBars },
+                                    selected = quranSelected,
+                                    highlights = highlights,
+                                    onVerseLongPress = { quranSelected = it; quranBars = false },
+                                    jump = quranJump,
+                                    place = quranPages,
+                                    modifier = if (quranPanel != null) Modifier.clearAndSetSemantics {} else Modifier,
+                                )
+                            } else {
                             QuranScreen(
                                 highlights = highlights,
                                 source = { app.quran.page(it) },
                                 fonts = { app.quranFiles.file(it) },
-                                startPage = start,
-                                paper = when {
-                                    quranDisplay.night.night(dark) -> PagePaper.Night
-                                    quranDisplay.paper == PaperColour.WHITE -> PagePaper.White
-                                    else -> PagePaper.Beige
-                                },
+                                startPage = openAt,
+                                paper = quranPaper,
                                 pageMode = quranDisplay.pageMode,
-                                onPageSettled = { page ->
-                                    quranPage = page
-                                    scope.launch { settingsStore.setLastReadPage(page) }
-                                    ContinueReadingShortcut.publish(this@MainActivity)
-                                },
+                                onPageSettled = settle,
                                 onTap = { quranBars = !quranBars; quranJump = quranJump?.copy(verse = null) },
                                 jump = quranJump,
                                 selected = quranSelected,
@@ -694,12 +718,14 @@ class MainActivity : AppCompatActivity() {
                                 // Under the index or search the page is hidden from screen readers.
                                 modifier = if (quranPanel != null) Modifier.clearAndSetSemantics {} else Modifier,
                             )
-                            if (quranBars && quranPanel == null) {
+                            }
+                            if (quranBars && quranPanel == null && !quranDisplay.textMode) {
                                 QuranToolsBar(
                                     title = quranPlaceTitle(quranPage.takeIf { it > 0 } ?: start, quranPages),
                                     onIndex = { quranPanel = "index" },
                                     onSearch = { quranPanel = "search" },
                                     onMarks = { quranPanel = "marks" },
+                                    onTextMode = { quranBars = false; scope.launch { settingsStore.setQuranTextMode(true) } },
                                 )
                             }
                             val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }

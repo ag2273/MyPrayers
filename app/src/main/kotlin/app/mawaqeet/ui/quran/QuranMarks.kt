@@ -182,7 +182,7 @@ private fun MarkRow(a: VerseAnnotation, source: MarksSource, onOpen: (QuranJump)
             }
             place?.second?.let { text ->
                 Text(
-                    text,
+                    hafsDisplay(text),
                     fontFamily = HafsText,
                     fontSize = 20.sp,
                     lineHeight = 36.sp,

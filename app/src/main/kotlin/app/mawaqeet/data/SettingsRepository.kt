@@ -141,6 +141,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             it[QURAN_PAPER].toEnum(PaperColour.BEIGE),
             it[QURAN_NIGHT].toEnum(QuranNight.FOLLOW_APP),
             it[QURAN_TAFSIR] ?: StudyBooks.MUYASSAR.id,
+            it[QURAN_TEXT_MODE] ?: false,
+            (it[QURAN_TEXT_SIZE] ?: 1).coerceIn(QuranDisplay.TEXT_SIZES.indices),
         )
     }.distinctUntilChanged()
 
@@ -158,6 +160,14 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setQuranDefaultTafsir(book: Int) {
         store.edit { it[QURAN_TAFSIR] = book }
+    }
+
+    suspend fun setQuranTextMode(on: Boolean) {
+        store.edit { it[QURAN_TEXT_MODE] = on }
+    }
+
+    suspend fun setQuranTextSize(step: Int) {
+        store.edit { it[QURAN_TEXT_SIZE] = step.coerceIn(QuranDisplay.TEXT_SIZES.indices) }
     }
 
     /** The Misbaha (1.5): whether the beads click as they land. On by default; the phone's silent mode mutes it anyway. */
@@ -676,6 +686,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val QURAN_PAPER = stringPreferencesKey("quran_paper")
         private val QURAN_NIGHT = stringPreferencesKey("quran_night")
         private val QURAN_TAFSIR = intPreferencesKey("quran_default_tafsir")
+        private val QURAN_TEXT_MODE = booleanPreferencesKey("quran_text_mode")
+        private val QURAN_TEXT_SIZE = intPreferencesKey("quran_text_size")
         private val HIGH_LATITUDE_RULE = stringPreferencesKey("high_latitude_rule")
         private val DIGITS = stringPreferencesKey("digit_style")
         private val THEME_MODE = stringPreferencesKey("theme_mode")

@@ -940,6 +940,11 @@
     <string name="quran_marks_place">%1$s · %2$s</string>
     <string name="quran_marks_note">ملاحظة: %1$s</string>
     <string name="quran_marks_bookmarked">عليها علامة</string>
+    <string name="quran_tools_text_mode">وضع النص</string>
+    <string name="quran_pages_mode">وضع الصفحات</string>
+    <string name="quran_text_mode_title">وضع النص · صفحة %1$s</string>
+    <string name="quran_text_smaller">تصغير الخط</string>
+    <string name="quran_text_larger">تكبير الخط</string>
     <string name="quran_verse_asbab">أسباب النزول</string>
     <string name="quran_verse_ahkam">الأحكام</string>
     <string name="quran_asbab_none">لا توجد رواية في سبب نزول هذه الآية.</string>

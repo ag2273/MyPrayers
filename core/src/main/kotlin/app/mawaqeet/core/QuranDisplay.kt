@@ -7,7 +7,16 @@ data class QuranDisplay(
     val night: QuranNight = QuranNight.FOLLOW_APP,
     /** The Study Book the tafsir sheet opens on (a Quranpedia book id). */
     val defaultTafsir: Int = StudyBooks.MUYASSAR.id,
-)
+    /** Text mode (#123): the Quran as reflowed text instead of Mushaf Pages. */
+    val textMode: Boolean = false,
+    /** Text mode's size, a step of [TEXT_SIZES]. */
+    val textSize: Int = 1,
+) {
+    companion object {
+        /** Text mode's sizes in sp, from normal to very large for weak eyesight. */
+        val TEXT_SIZES = listOf(22, 26, 30, 36, 42, 50, 60)
+    }
+}
 
 /** How many Mushaf Pages the reader shows at once (Settings → القرآن → عرض الصفحات). */
 enum class PageMode {

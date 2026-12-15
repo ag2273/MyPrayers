@@ -101,10 +101,10 @@ fun interface FontFiles {
     fun file(name: String): File
 }
 
-private val HafsFont = FontFamily(Font(R.font.kfgqpc_hafs))
+internal val HafsFont = FontFamily(Font(R.font.kfgqpc_hafs))
 
 /** «بسم الله الرحمن الرحيم» in the King Fahd Complex's Hafs encoding. */
-private const val BISMILLAH = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
+internal const val BISMILLAH = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
 
 /**
  * The Quran tab: the Madinah Mushaf one page at a time, opened at [startPage] (the Last Read Page). Pages turn like an

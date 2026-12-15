@@ -876,6 +876,11 @@
     <string name="quran_marks_place">%1$s · %2$s</string>
     <string name="quran_marks_note">Note: %1$s</string>
     <string name="quran_marks_bookmarked">Bookmarked</string>
+    <string name="quran_tools_text_mode">Text mode</string>
+    <string name="quran_pages_mode">Page mode</string>
+    <string name="quran_text_mode_title">Text mode · page %1$s</string>
+    <string name="quran_text_smaller">Smaller text</string>
+    <string name="quran_text_larger">Larger text</string>
     <string name="quran_verse_asbab">Revelation</string>
     <string name="quran_verse_ahkam">Rulings</string>
     <string name="quran_asbab_none">No narration on why this verse was revealed.</string>

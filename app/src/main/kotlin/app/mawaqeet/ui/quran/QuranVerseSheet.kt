@@ -244,7 +244,7 @@ private fun VerseActions(
         VerseTitle(verse)
         if (text != null) {
             Text(
-                text!!,
+                hafsDisplay(text!!),
                 fontFamily = HafsVerse,
                 fontSize = 24.sp,
                 lineHeight = 44.sp,
