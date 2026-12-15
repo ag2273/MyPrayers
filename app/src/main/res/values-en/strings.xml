@@ -977,4 +977,9 @@
         <item>Juz 19</item><item>Juz 20</item><item>Juz 21</item><item>Juz 22</item><item>Juz 23</item><item>Juz 24</item>
         <item>Juz 25</item><item>Juz 26</item><item>Juz 27</item><item>Juz 28</item><item>Juz 29</item><item>Juz 30</item>
     </string-array>
+    <string name="quran_recite_change_reciter">Change reciter</string>
+    <string name="quran_reciter_default">Reciter</string>
+    <string name="quran_reciter_style">Murattal recitation</string>
+    <string name="quran_reciter_default_summary">Listening starts with this reciter; you can switch while listening from the player bar.</string>
+    <string name="about_use_reciter">Murattal recitation with verse timings, through Quran Foundation</string>
 </resources>

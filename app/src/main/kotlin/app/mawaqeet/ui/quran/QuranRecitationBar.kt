@@ -2,6 +2,18 @@ package app.mawaqeet.ui.quran
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import app.mawaqeet.core.Reciter
+import app.mawaqeet.core.Reciters
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +50,7 @@ import app.mawaqeet.ui.theme.LocalSkin
 
 /**
  * The player bar over the reader while recitation is under way (#126): the reciter and the verse being recited, the
- * previous and next verse, play or pause, and stop. When the recording can't be had it says so and play tries again.
+ * previous and next verse, play or pause, and stop. Tapping the reciter switches to another one (#127). When the recording can't be had it says so and play tries again.
  */
 @Composable
 fun QuranRecitationBar(
@@ -48,6 +60,7 @@ fun QuranRecitationBar(
     onPrevious: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    onReciter: (Reciter) -> Unit = {},
 ) {
     val skin = LocalSkin.current
     val f = LocalDisplayFormatter.current
@@ -64,26 +77,71 @@ fun QuranRecitationBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-            val surah = state.surah
-            val place = when {
-                state.failed -> stringResource(R.string.quran_recite_failed)
-                surah == null -> ""
-                state.verse != null -> stringResource(R.string.quran_recite_verse, QuranIndex.surahName(surah, arabic), f.number(state.verse.ayah))
-                else -> stringResource(R.string.quran_recite_surah, QuranIndex.surahName(surah, arabic))
+        // The place and reciter together open the reciter menu (#127): the widest target in the bar.
+        var menu by remember { mutableStateOf(false) }
+        val change = stringResource(R.string.quran_recite_change_reciter)
+        Box(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = change, role = Role.Button) { menu = true }
+                    .heightIn(min = 48.dp)
+                    .padding(vertical = 2.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.Center,
+            ) {
+                val surah = state.surah
+                val place = when {
+                    state.failed -> stringResource(R.string.quran_recite_failed)
+                    surah == null -> ""
+                    state.verse != null -> stringResource(R.string.quran_recite_verse, QuranIndex.surahName(surah, arabic), f.number(state.verse.ayah))
+                    else -> stringResource(R.string.quran_recite_surah, QuranIndex.surahName(surah, arabic))
+                }
+                Text(
+                    place,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (state.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val detail = state.repeat?.let { r ->
+                    stringResource(R.string.quran_recite_repeat_round, state.reciter.name(arabic), f.number(state.round), f.number(r.times))
+                } ?: state.reciter.name(arabic)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        painterResource(R.drawable.ic_expand),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                    )
+                }
             }
-            Text(
-                place,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (state.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val detail = state.repeat?.let { r ->
-                stringResource(R.string.quran_recite_repeat_round, state.reciter.name(arabic), f.number(state.round), f.number(r.times))
-            } ?: state.reciter.name(arabic)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                Reciters.all.forEach { reciter ->
+                    val chosen = reciter == state.reciter
+                    DropdownMenuItem(
+                        text = { Text(reciter.name(arabic), fontWeight = if (chosen) FontWeight.SemiBold else null) },
+                        trailingIcon = {
+                            if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp))
+                        },
+                        onClick = {
+                            menu = false
+                            onReciter(reciter)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { selected = chosen },
+                    )
+                }
+            }
         }
         BarButton(R.drawable.ic_skip_previous, R.string.quran_recite_previous, onPrevious)
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

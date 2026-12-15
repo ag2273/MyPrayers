@@ -35,6 +35,7 @@ import app.mawaqeet.core.PageMode
 import app.mawaqeet.core.PaperColour
 import app.mawaqeet.core.QuranDisplay
 import app.mawaqeet.core.QuranNight
+import app.mawaqeet.core.Reciters
 import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.core.StudyKind
 import app.mawaqeet.ui.LocalDisplayFormatter
@@ -136,6 +137,23 @@ fun ColumnScope.QuranSettingsPage(onOpenDownloads: () -> Unit) {
         }
         Text(
             stringResource(R.string.quran_tafsir_default_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        )
+    }
+    SectionTitle(stringResource(R.string.quran_reciter_default))
+    Card {
+        val arabic = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar"
+        Column(Modifier.selectableGroup().padding(vertical = 4.dp)) {
+            Reciters.all.forEach { reciter ->
+                ChoiceRow(reciter.name(arabic), stringResource(R.string.quran_reciter_style), selected = reciter == display.reciter) {
+                    scope.launch { settings.setQuranReciter(reciter) }
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.quran_reciter_default_summary),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),

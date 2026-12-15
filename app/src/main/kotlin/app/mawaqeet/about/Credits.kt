@@ -2,6 +2,8 @@ package app.mawaqeet.about
 
 import androidx.annotation.StringRes
 import app.mawaqeet.R
+import app.mawaqeet.core.Reciter
+import app.mawaqeet.core.Reciters
 import app.mawaqeet.core.StudyBook
 import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.core.StudyKind
@@ -34,6 +36,8 @@ data class Credit(
     @param:StringRes val licenceRes: Int? = null,
     /** A Study Book (#125): its name and author come from the book, in the app's language, and [use] says what it is. */
     val book: StudyBook? = null,
+    /** A Reciter (#127): the name comes from the reciter, in the app's language. */
+    val reciter: Reciter? = null,
 )
 
 object Credits {
@@ -116,7 +120,13 @@ object Credits {
             "The Quranic Treebank (NoorBayan)", CreditKind.QURAN, "MIT License",
             "https://github.com/NoorBayan/Quranic", R.string.about_use_quran_treebank,
         ),
-    ) + StudyBooks.all.map(::bookCredit)
+    ) + Reciters.all.map(::reciterCredit) + StudyBooks.all.map(::bookCredit)
+
+    /** Each Reciter, whose recordings and verse timings come from Quran Foundation. */
+    private fun reciterCredit(reciter: Reciter) = Credit(
+        reciter.nameEn, CreditKind.QURAN, "Quran Foundation API terms", "https://quran.foundation/",
+        R.string.about_use_reciter, reciter = reciter,
+    )
 
     /** Each Study Book with its author, where it comes from and its licence. */
     private fun bookCredit(book: StudyBook) = Credit(

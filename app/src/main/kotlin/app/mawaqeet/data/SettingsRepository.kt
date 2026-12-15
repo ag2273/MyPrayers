@@ -3,6 +3,8 @@ package app.mawaqeet.data
 import app.mawaqeet.core.PageMode
 import app.mawaqeet.core.PaperColour
 import app.mawaqeet.core.QuranNight
+import app.mawaqeet.core.Reciter
+import app.mawaqeet.core.Reciters
 import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.core.QuranDisplay
 import androidx.datastore.core.DataStore
@@ -144,6 +146,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             it[QURAN_TEXT_MODE] ?: false,
             (it[QURAN_TEXT_SIZE] ?: 1).coerceIn(QuranDisplay.TEXT_SIZES.indices),
             it[QURAN_IRAB_WORDS] ?: false,
+            Reciters.byKey(it[QURAN_RECITER]),
         )
     }.distinctUntilChanged()
 
@@ -165,6 +168,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setQuranTextMode(on: Boolean) {
         store.edit { it[QURAN_TEXT_MODE] = on }
+    }
+
+    suspend fun setQuranReciter(reciter: Reciter) {
+        store.edit { it[QURAN_RECITER] = reciter.key }
     }
 
     suspend fun setQuranIrabWords(on: Boolean) {
@@ -694,6 +701,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val QURAN_TEXT_MODE = booleanPreferencesKey("quran_text_mode")
         private val QURAN_TEXT_SIZE = intPreferencesKey("quran_text_size")
         private val QURAN_IRAB_WORDS = booleanPreferencesKey("quran_irab_words")
+        private val QURAN_RECITER = stringPreferencesKey("quran_reciter")
         private val HIGH_LATITUDE_RULE = stringPreferencesKey("high_latitude_rule")
         private val DIGITS = stringPreferencesKey("digit_style")
         private val THEME_MODE = stringPreferencesKey("theme_mode")

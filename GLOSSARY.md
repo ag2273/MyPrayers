@@ -193,5 +193,5 @@ Listening to the Quran read aloud from a chosen verse in the Quran tab, streamed
 _Avoid_: Audio, playback, tilawa
 
 **Reciter**:
-The sheikh whose recording is played in a Recitation: al-Afasy (default), al-Husary or al-Sudais.
+The sheikh whose recording is played in a Recitation: al-Afasy, al-Husary or al-Sudais. The reader picks the one listening starts with in Settings → القرآن (al-Afasy until then, kept in the Backup File) and can switch for the recitation under way from the player bar, at the same verse.
 _Avoid_: Qari, voice, speaker

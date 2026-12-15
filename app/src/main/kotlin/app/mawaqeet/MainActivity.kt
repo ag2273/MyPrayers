@@ -746,7 +746,7 @@ class MainActivity : AppCompatActivity() {
                                         val page = quranPage.takeIf { it > 0 } ?: start
                                         scope.launch {
                                             val first = withContext(Dispatchers.IO) { app.quran.versesOn(page)?.firstOrNull() }
-                                            if (first != null) app.recitation.play(first)
+                                            if (first != null) app.recitation.play(first, quranDisplay.reciter)
                                         }
                                         quranBars = false
                                     },
@@ -760,6 +760,7 @@ class MainActivity : AppCompatActivity() {
                                     onPrevious = app.recitation::previous,
                                     onStop = app.recitation::stop,
                                     modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                                    onReciter = app.recitation::switchReciter,
                                 )
                             }
                             val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }
@@ -777,7 +778,7 @@ class MainActivity : AppCompatActivity() {
                                     onDismiss = { quranSelected = null },
                                     irabWords = quranDisplay.irabWords,
                                     onIrabWords = { on -> scope.launch { settingsStore.setQuranIrabWords(on) } },
-                                    onRecite = { from -> quranSelected = null; app.recitation.play(from) },
+                                    onRecite = { from -> quranSelected = null; app.recitation.play(from, quranDisplay.reciter) },
                                 )
                             }
                             when (quranPanel) {

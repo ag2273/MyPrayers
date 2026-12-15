@@ -18,6 +18,7 @@ import app.mawaqeet.core.PageMode
 import app.mawaqeet.core.PaperColour
 import app.mawaqeet.core.QuranDisplay
 import app.mawaqeet.core.QuranNight
+import app.mawaqeet.core.Reciters
 import app.mawaqeet.core.SettingValue
 import app.mawaqeet.ui.ProvideDisplayFormatter
 import app.mawaqeet.ui.quran.QuranSettingsPage
@@ -113,6 +114,7 @@ class QuranSettingsPageTest {
             app.settings.setQuranPageMode(PageMode.AUTO)
             app.settings.setQuranPaper(PaperColour.BEIGE)
             app.settings.setQuranNight(QuranNight.FOLLOW_APP)
+            app.settings.setQuranReciter(Reciters.AFASY)
         }
         compose.setContent {
             MawaqeetTheme { ProvideDisplayFormatter(DigitStyle.AUTOMATIC) { Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { QuranSettingsPage(onOpenDownloads = {}) } } }
@@ -120,13 +122,15 @@ class QuranSettingsPageTest {
         compose.onNodeWithText("صفحة واحدة دائمًا").performScrollTo().performClick()
         compose.onNodeWithText("ليلي دائمًا").performScrollTo().performClick()
         compose.onNodeWithText("أبيض").performScrollTo().performClick()
+        compose.onNodeWithText("عبد الرحمن السديس").performScrollTo().performClick()
 
         compose.waitUntil(5_000) {
-            runBlocking { app.settings.quranDisplay.first() } == QuranDisplay(PageMode.ONE, PaperColour.WHITE, QuranNight.ALWAYS_NIGHT)
+            runBlocking { app.settings.quranDisplay.first() } == QuranDisplay(PageMode.ONE, PaperColour.WHITE, QuranNight.ALWAYS_NIGHT, reciter = Reciters.SUDAIS)
         }
         val backup = runBlocking { app.settings.backupSettings() }
         assertEquals(SettingValue.Text("ONE"), backup["quran_page_mode"])
         assertEquals(SettingValue.Text("WHITE"), backup["quran_paper"])
         assertEquals(SettingValue.Text("ALWAYS_NIGHT"), backup["quran_night"])
+        assertEquals(SettingValue.Text("sudais"), backup["quran_reciter"])
     }
 }

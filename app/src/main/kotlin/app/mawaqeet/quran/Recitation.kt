@@ -138,6 +138,17 @@ class Recitation(
         apply(cursor.start(from, range))
     }
 
+    /**
+     * Switches the recitation under way to [reciter] (#127), from the verse being recited (or the surah's start during
+     * its opening), keeping any repeat. Does nothing when nothing is being recited.
+     */
+    fun switchReciter(reciter: Reciter) {
+        val now = _state.value
+        if (!now.active || reciter == now.reciter) return
+        val surah = now.surah ?: return
+        play(now.verse ?: VerseKey(surah, 1), reciter, now.repeat)
+    }
+
     /** Pauses, or plays on from where it paused. */
     fun toggle() {
         val p = exo ?: return

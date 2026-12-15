@@ -13,6 +13,8 @@ data class QuranDisplay(
     val textSize: Int = 1,
     /** The i'rab section opens word by word (#131) rather than on a book's text. */
     val irabWords: Boolean = false,
+    /** The Reciter a Recitation starts with (#127); the player can switch for the one under way. */
+    val reciter: Reciter = Reciters.DEFAULT,
 ) {
     companion object {
         /** Text mode's sizes in sp, from normal to very large for weak eyesight. */

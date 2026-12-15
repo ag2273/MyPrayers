@@ -1045,4 +1045,9 @@
         <item>الجزء السابع والعشرون</item><item>الجزء الثامن والعشرون</item><item>الجزء التاسع والعشرون</item>
         <item>الجزء الثلاثون</item>
     </string-array>
+    <string name="quran_recite_change_reciter">تغيير القارئ</string>
+    <string name="quran_reciter_default">القارئ</string>
+    <string name="quran_reciter_style">تلاوة مرتّلة</string>
+    <string name="quran_reciter_default_summary">يبدأ الاستماع بصوت هذا القارئ، ويمكن تغييره أثناء التلاوة من شريط الاستماع.</string>
+    <string name="about_use_reciter">تلاوة مرتّلة مع توقيت الآيات، عبر Quran Foundation</string>
 </resources>

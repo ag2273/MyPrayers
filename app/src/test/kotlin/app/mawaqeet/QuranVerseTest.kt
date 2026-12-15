@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.mawaqeet.core.Reciters
 import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.core.VerseKey
 import app.mawaqeet.quran.QuranDownloads
@@ -194,5 +195,29 @@ class QuranVerseTest {
         compose.waitUntil(5_000) { app.recitation.state.value.verse == VerseKey(1, 4) }
         compose.onNodeWithContentDescription("إيقاف التلاوة").performClick()
         compose.waitUntil(5_000) { !app.recitation.state.value.active }
+    }
+
+    @Test
+    fun `listening starts with the default reciter and the player switches reciter at the same verse`() {
+        runBlocking { app.settings.setQuranReciter(Reciters.HUSARY) }
+        openVerse(2)
+        app.recitationInBackground = false
+        compose.onNode(hasText("استمع من هنا") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { app.recitation.state.value.active }
+        assertEquals(Reciters.HUSARY, app.recitation.state.value.reciter)
+
+        compose.onNode(
+            SemanticsMatcher("opens the reciter menu") {
+                androidx.compose.ui.semantics.SemanticsActions.OnClick in it.config && it.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].label == "تغيير القارئ"
+            },
+        ).performClick()
+        compose.onNode(hasText("عبد الرحمن السديس") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { app.recitation.state.value.reciter == Reciters.SUDAIS }
+        assertEquals(VerseKey(1, 2), app.recitation.state.value.verse)
+        assertTrue(app.recitation.state.value.active)
+        // Switching in the player leaves the default for the next time alone.
+        assertEquals(Reciters.HUSARY, runBlocking { app.settings.quranDisplay.first() }.reciter)
+        app.recitation.stop()
+        runBlocking { app.settings.setQuranReciter(Reciters.AFASY) }
     }
 }
