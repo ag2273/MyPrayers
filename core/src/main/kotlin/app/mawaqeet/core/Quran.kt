@@ -218,6 +218,10 @@ interface QuranRemote {
     /** What Quranpedia corrected or withdrew since [since] (a dump version or the last answer's [StudyChanges.until]). */
     @Throws(IOException::class)
     fun studyChanges(since: String): StudyChanges = throw IOException("No changes feed")
+
+    /** [reciter]'s recording of [surah]: where it streams from, its size, and each verse's timing (#126). */
+    @Throws(IOException::class)
+    fun chapterAudio(reciter: Reciter, surah: Int): ChapterAudio = throw IOException("No recitations")
 }
 
 /** What a [QuranLibrary.sync] did: what it fetched again, the books it removed, and whether any step failed. */
@@ -537,6 +541,26 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         if (!hasBook(StudyBooks.WORDS)) return null
         return study(StudyBooks.WORDS, verse)?.let { VerseWords.decode(it.text) }.orEmpty()
     }
+
+    private val chapters = java.util.concurrent.ConcurrentHashMap<String, ChapterAudio>()
+
+    /**
+     * [reciter]'s recording of [surah] with its verse timings, asked for once per run of the app (they are small);
+     * the recording itself streams from [ChapterAudio.url].
+     */
+    @Throws(IOException::class)
+    fun chapterAudio(reciter: Reciter, surah: Int): ChapterAudio {
+        require(surah in 1..QuranIndex.SURAHS) { "No surah $surah" }
+        val key = "${reciter.key}/$surah"
+        chapters[key]?.let { return it }
+        val audio = remote.chapterAudio(reciter, surah)
+        if (audio.verses.isEmpty()) throw IOException("No timings for $key")
+        chapters[key] = audio
+        return audio
+    }
+
+    /** [reciter]'s recording of [surah] if it was asked for already, without going online. */
+    fun chapterAudioIfKnown(reciter: Reciter, surah: Int): ChapterAudio? = chapters["${reciter.key}/$surah"]
 
     /** The Quranpedia books withdrawn since the app was built (by id): they are removed and no longer offered. */
     fun withdrawn(): Set<Int> =

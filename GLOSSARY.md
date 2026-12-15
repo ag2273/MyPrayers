@@ -187,3 +187,11 @@ _Avoid_: Word analysis, parsing, grammar mode
 **Quran Sync**:
 The weekly background run, on Wi-Fi only and without any notice, that keeps the downloaded Quran current: it fetches the Quran Foundation layout, text and English meanings again, applies the corrections Quranpedia lists since the last run by fetching those books again, and removes any book Quranpedia withdraws (it is then no longer offered). A failed run leaves everything on the phone readable and the next run asks again.
 _Avoid_: Update, refresh, backup sync
+
+**Recitation**:
+Listening to the Quran read aloud from a chosen verse in the Quran tab, streamed from Quran Foundation by default. The verse being recited is marked on the page and the page follows it; it keeps playing with the screen off and pauses for a call or an adhan without resuming on its own.
+_Avoid_: Audio, playback, tilawa
+
+**Reciter**:
+The sheikh whose recording is played in a Recitation: al-Afasy (default), al-Husary or al-Sudais.
+_Avoid_: Qari, voice, speaker

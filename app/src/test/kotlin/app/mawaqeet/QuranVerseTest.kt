@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.mawaqeet.core.StudyBooks
+import app.mawaqeet.core.VerseKey
 import app.mawaqeet.quran.QuranDownloads
 import org.junit.Assert.assertTrue
 import kotlinx.coroutines.flow.first
@@ -178,5 +179,20 @@ class QuranVerseTest {
         compose.onNodeWithContentDescription("الكلمة ٢", substring = true).performClick()
         waitFor(hasText("مضاف إليه"))
         compose.onNode(hasText("لفظ الجلالة مجرور")).assertExists()
+    }
+
+    @Test
+    fun `listen from here starts recitation at the verse and shows the player bar`() {
+        openVerse(3)
+        app.recitationInBackground = false
+        compose.onNode(hasText("استمع من هنا") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { app.recitation.state.value.active }
+        assertEquals(VerseKey(1, 3), app.recitation.state.value.verse)
+        // The sheet closes and the bar names the verse (or, with no network here, says the recitation couldn't load).
+        waitFor(hasContentDescription("إيقاف التلاوة"))
+        compose.onNodeWithContentDescription("الآية التالية").performClick()
+        compose.waitUntil(5_000) { app.recitation.state.value.verse == VerseKey(1, 4) }
+        compose.onNodeWithContentDescription("إيقاف التلاوة").performClick()
+        compose.waitUntil(5_000) { !app.recitation.state.value.active }
     }
 }

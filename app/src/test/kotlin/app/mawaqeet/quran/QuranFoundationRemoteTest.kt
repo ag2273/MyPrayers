@@ -1,7 +1,10 @@
 package app.mawaqeet.quran
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.mawaqeet.core.ChapterAudio
 import app.mawaqeet.core.MushafRecord
+import app.mawaqeet.core.Reciters
+import app.mawaqeet.core.VerseTiming
 import app.mawaqeet.core.StudyChanges
 import app.mawaqeet.core.StudyRecord
 import app.mawaqeet.core.VerseKey
@@ -182,5 +185,25 @@ class QuranFoundationRemoteTest {
 
         val cut = """{"until":"u","changes":{"books":{"truncated":true,"rows":[]}},"removed":[]}"""
         assertEquals(true, QuranFoundationRemote.readChanges(cut.byteInputStream(), "s").everything)
+    }
+
+    @Test
+    fun `reads a surah recording with each verse's timing`() {
+        val json = """
+            {"audio_file":{"id":911,"chapter_id":1,"file_size":839808.0,"format":"mp3","audio_url":"https://audio.example.test/1.mp3",
+             "timestamps":[
+               {"verse_key":"1:2","timestamp_from":6090,"timestamp_to":11680,"duration":5590,"segments":[[1,6025,7025]]},
+               {"verse_key":"1:1","timestamp_from":0,"timestamp_to":6090.0,"duration":6090,"segments":[[1],[2,580,1409]]},
+               {"verse_key":"2:1","timestamp_from":1,"timestamp_to":2}
+             ]}}
+        """.trimIndent()
+        val audio = QuranFoundationRemote.readChapterAudio(json.byteInputStream(), Reciters.AFASY, 1)
+        assertEquals(
+            ChapterAudio(Reciters.AFASY, 1, "https://audio.example.test/1.mp3", 839_808, listOf(VerseTiming(1, 0, 6_090), VerseTiming(2, 6_090, 11_680))),
+            audio,
+        )
+        assertThrows(IOException::class.java) {
+            QuranFoundationRemote.readChapterAudio("""{"audio_file":{"timestamps":[]}}""".byteInputStream(), Reciters.AFASY, 1)
+        }
     }
 }

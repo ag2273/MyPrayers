@@ -97,6 +97,8 @@ fun QuranTextMode(
     onPagesMode: () -> Unit,
     onTap: () -> Unit = {},
     selected: VerseKey? = null,
+    /** The verse being recited (#126), marked like a chosen verse. */
+    reciting: VerseKey? = null,
     highlights: Map<VerseKey, HighlightColour> = emptyMap(),
     onVerseLongPress: (VerseKey) -> Unit = {},
     jump: QuranJump? = null,
@@ -154,7 +156,7 @@ fun QuranTextMode(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
         ) {
             items(QuranIndex.PAGES, key = { it }) { i ->
-                TextPageBlock(i + 1, pages, paper, fontSize.value, arabic, selected, highlights, onTap, onVerseLongPress)
+                TextPageBlock(i + 1, pages, paper, fontSize.value, arabic, selected ?: reciting, highlights, onTap, onVerseLongPress)
             }
         }
     }

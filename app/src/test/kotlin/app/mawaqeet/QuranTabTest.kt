@@ -151,6 +151,13 @@ class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
     @Volatile
     var changes = app.mawaqeet.core.StudyChanges("2026-12-12")
 
+    /** Each surah as a made-up recording, every verse four seconds; the address doesn't play (no network in tests). */
+    override fun chapterAudio(reciter: app.mawaqeet.core.Reciter, surah: Int): app.mawaqeet.core.ChapterAudio {
+        if (!online) throw IOException("offline")
+        val verses = (1..QuranIndex.versesIn(surah)).map { app.mawaqeet.core.VerseTiming(it, (it - 1) * 4_000L, it * 4_000L) }
+        return app.mawaqeet.core.ChapterAudio(reciter, surah, "file:///nonexistent/${reciter.key}/$surah.mp3", 1_000, verses)
+    }
+
     override fun studyChanges(since: String): app.mawaqeet.core.StudyChanges {
         if (!online) throw IOException("offline")
         return changes

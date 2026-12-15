@@ -272,6 +272,9 @@ dependencies {
     implementation(libs.glance.appwidget)
     // Adhkar Audio's one-time download waits for a network (the version Glance already brings in).
     implementation(libs.work.runtime)
+    // Recitation (#126): streaming playback with a media session for the notification and lock screen.
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
 
     testImplementation(libs.junit)
     testImplementation(platform(libs.compose.bom))

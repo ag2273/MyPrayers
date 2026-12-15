@@ -126,12 +126,14 @@ fun QuranScreen(
     onVerseLongPress: (app.mawaqeet.core.VerseKey) -> Unit = {},
     /** The reader's highlighted verses (#122), drawn behind their words. */
     highlights: Map<app.mawaqeet.core.VerseKey, HighlightColour> = emptyMap(),
+    /** The verse being recited (#126), marked like a chosen verse. */
+    reciting: app.mawaqeet.core.VerseKey? = null,
     modifier: Modifier = Modifier,
 ) {
     val tap by rememberUpdatedState(onTap)
     val longPress by rememberUpdatedState(onVerseLongPress)
     val handlers = remember { VerseHandlers({ tap() }, { longPress(it) }) }
-    CompositionLocalProvider(LocalMarkedVerse provides (selected ?: jump?.verse), LocalVerseHandlers provides handlers, LocalHighlights provides highlights) {
+    CompositionLocalProvider(LocalMarkedVerse provides (selected ?: reciting ?: jump?.verse), LocalVerseHandlers provides handlers, LocalHighlights provides highlights) {
     BoxWithConstraints(modifier.fillMaxSize().background(paper.paper)) {
         val facing = pageMode.facingPages(wide = maxWidth > maxHeight)
         // A new pager when the layout changes (turning the phone), opening where the reader is now.

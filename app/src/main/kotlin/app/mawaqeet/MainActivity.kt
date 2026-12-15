@@ -66,6 +66,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import app.mawaqeet.ui.quran.QuranJump
+import app.mawaqeet.core.VerseKey
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.mawaqeet.ui.quran.QuranRecitationBar
 import app.mawaqeet.ui.home.ContinueReading
 import app.mawaqeet.quran.ContinueReadingShortcut
 import app.mawaqeet.ui.quran.QuranVerseSheet
@@ -685,6 +689,16 @@ class MainActivity : AppCompatActivity() {
                             }
                             // Switching between pages and text opens the other on the page the reader is on.
                             val openAt = quranPage.takeIf { it > 0 } ?: start
+                            // Recitation (#126): its verse is marked, and the reader turns to its page as it goes.
+                            val recitation by app.recitation.state.collectAsState()
+                            val recitingVerse = recitation.verse.takeIf { recitation.active }
+                            // During a surah's basmala there is no verse yet: follow its first verse's page.
+                            val follow = recitingVerse ?: recitation.surah?.takeIf { recitation.active }?.let { VerseKey(it, 1) }
+                            LaunchedEffect(follow) {
+                                if (follow == null) return@LaunchedEffect
+                                val page = withContext(Dispatchers.IO) { app.quran.pageOf(follow) } ?: return@LaunchedEffect
+                                if (page != quranPage) quranJump = QuranJump(page)
+                            }
                             if (quranDisplay.textMode) {
                                 QuranTextMode(
                                     pages = remember { libraryTextPages(app.quran) },
@@ -696,6 +710,7 @@ class MainActivity : AppCompatActivity() {
                                     onPagesMode = { scope.launch { settingsStore.setQuranTextMode(false) } },
                                     onTap = { quranBars = !quranBars },
                                     selected = quranSelected,
+                                    reciting = recitingVerse,
                                     highlights = highlights,
                                     onVerseLongPress = { quranSelected = it; quranBars = false },
                                     jump = quranJump,
@@ -714,6 +729,7 @@ class MainActivity : AppCompatActivity() {
                                 onTap = { quranBars = !quranBars; quranJump = quranJump?.copy(verse = null) },
                                 jump = quranJump,
                                 selected = quranSelected,
+                                reciting = recitingVerse,
                                 onVerseLongPress = { quranSelected = it; quranBars = false },
                                 // Under the index or search the page is hidden from screen readers.
                                 modifier = if (quranPanel != null) Modifier.clearAndSetSemantics {} else Modifier,
@@ -726,6 +742,24 @@ class MainActivity : AppCompatActivity() {
                                     onSearch = { quranPanel = "search" },
                                     onMarks = { quranPanel = "marks" },
                                     onTextMode = { quranBars = false; scope.launch { settingsStore.setQuranTextMode(true) } },
+                                    onRecite = {
+                                        val page = quranPage.takeIf { it > 0 } ?: start
+                                        scope.launch {
+                                            val first = withContext(Dispatchers.IO) { app.quran.versesOn(page)?.firstOrNull() }
+                                            if (first != null) app.recitation.play(first)
+                                        }
+                                        quranBars = false
+                                    },
+                                )
+                            }
+                            if (recitation.active && quranPanel == null) {
+                                QuranRecitationBar(
+                                    recitation,
+                                    onToggle = app.recitation::toggle,
+                                    onNext = app.recitation::next,
+                                    onPrevious = app.recitation::previous,
+                                    onStop = app.recitation::stop,
+                                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                                 )
                             }
                             val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }
@@ -743,6 +777,7 @@ class MainActivity : AppCompatActivity() {
                                     onDismiss = { quranSelected = null },
                                     irabWords = quranDisplay.irabWords,
                                     onIrabWords = { on -> scope.launch { settingsStore.setQuranIrabWords(on) } },
+                                    onRecite = { from -> quranSelected = null; app.recitation.play(from) },
                                 )
                             }
                             when (quranPanel) {

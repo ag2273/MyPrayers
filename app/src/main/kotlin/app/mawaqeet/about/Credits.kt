@@ -60,6 +60,10 @@ object Credits {
             modules = listOf("androidx."),
         ),
         Credit(
+            "Media3 (Android Jetpack)", CreditKind.LIBRARY, "Apache 2.0",
+            "https://developer.android.com/media/media3", R.string.about_use_media3, listOf("androidx.media3"),
+        ),
+        Credit(
             "GeoNames", CreditKind.DATASET, "CC BY 4.0",
             "https://www.geonames.org/", R.string.about_use_geonames,
         ),

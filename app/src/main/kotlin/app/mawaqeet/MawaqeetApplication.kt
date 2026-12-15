@@ -75,6 +75,15 @@ class MawaqeetApplication : Application() {
     /** The whole-Mushaf download (Settings → «تنزيلات القرآن», and the offer on first opening the Quran tab). */
     val quranDownloads: QuranDownloads by lazy { QuranDownloads(this, quran, appScope) }
 
+    /** Recitation (#126): the player on the main thread, shared by the reader and the media notification. */
+    val recitation: app.mawaqeet.quran.Recitation by lazy {
+        app.mawaqeet.quran.Recitation(this, quran, kotlinx.coroutines.MainScope(), inBackground = { recitationInBackground })
+    }
+
+    /** Off in tests: Robolectric can't host the media session service. */
+    @Volatile
+    var recitationInBackground = true
+
     /** Set before first use (tests) to stand in for Quran Foundation. */
     @Volatile
     var quranRemoteOverride: QuranRemote? = null

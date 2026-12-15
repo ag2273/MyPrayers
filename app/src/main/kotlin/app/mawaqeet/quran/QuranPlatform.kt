@@ -7,7 +7,10 @@ import app.mawaqeet.core.QuranFiles
 import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.TextRecord
 import app.mawaqeet.core.QuranIndex
+import app.mawaqeet.core.ChapterAudio
+import app.mawaqeet.core.Reciter
 import app.mawaqeet.core.StudyBook
+import app.mawaqeet.core.VerseTiming
 import app.mawaqeet.core.StudyChanges
 import app.mawaqeet.core.StudyRecord
 import app.mawaqeet.core.StudySource
@@ -130,6 +133,11 @@ class QuranFoundationRemote(
             val t = token()
             open(t.apiBase.trimEnd('/') + "/quran/translations/${book.id}?fields=verse_key", t).use { readTranslation(it, sink) }
         }
+    }
+
+    override fun chapterAudio(reciter: Reciter, surah: Int): ChapterAudio {
+        val t = token()
+        return open(t.apiBase.trimEnd('/') + "/chapter_recitations/${reciter.id}/$surah?segments=true", t).use { readChapterAudio(it, reciter, surah) }
     }
 
     override fun studyChanges(since: String): StudyChanges =
@@ -486,6 +494,58 @@ class QuranFoundationRemote(
             }
             r.endObject()
             return VerseWord(number, text, translation, parts)
+        }
+
+        /**
+         * Reads a chapter recitation (`{"audio_file":{"audio_url","file_size","timestamps":[{"verse_key":"2:255",
+         * "timestamp_from","timestamp_to"}]}}`), keeping the verses of [surah] only.
+         */
+        fun readChapterAudio(input: InputStream, reciter: Reciter, surah: Int): ChapterAudio {
+            var url: String? = null
+            var size = 0L
+            val verses = ArrayList<VerseTiming>()
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() != "audio_file" || r.peek() != JsonToken.BEGIN_OBJECT) { r.skipValue(); continue }
+                    r.beginObject()
+                    while (r.hasNext()) {
+                        when (r.nextName()) {
+                            "audio_url" -> url = if (r.peek() == JsonToken.STRING) r.nextString() else null.also { r.skipValue() }
+                            "file_size" -> size = if (r.peek() == JsonToken.NUMBER) r.nextDouble().toLong() else 0L.also { r.skipValue() }
+                            "timestamps" -> {
+                                r.beginArray()
+                                while (r.hasNext()) {
+                                    var key: String? = null
+                                    var from = -1L
+                                    var to = -1L
+                                    r.beginObject()
+                                    while (r.hasNext()) {
+                                        when (r.nextName()) {
+                                            "verse_key" -> key = r.nextString()
+                                            "timestamp_from" -> from = r.nextDouble().toLong()
+                                            "timestamp_to" -> to = r.nextDouble().toLong()
+                                            else -> r.skipValue()
+                                        }
+                                    }
+                                    r.endObject()
+                                    val parts = key?.split(':')
+                                    val ayah = parts?.getOrNull(1)?.toIntOrNull()
+                                    if (parts?.getOrNull(0)?.toIntOrNull() == surah && ayah != null && from >= 0 && to >= from) {
+                                        verses += VerseTiming(ayah, from, to)
+                                    }
+                                }
+                                r.endArray()
+                            }
+                            else -> r.skipValue()
+                        }
+                    }
+                    r.endObject()
+                }
+                r.endObject()
+            }
+            val link = url?.takeIf { it.startsWith("https://") } ?: throw IOException("No audio for ${reciter.key} $surah")
+            return ChapterAudio(reciter, surah, link, size, verses.sortedBy { it.ayah })
         }
 
         /**

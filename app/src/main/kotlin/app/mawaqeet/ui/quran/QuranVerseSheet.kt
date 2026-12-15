@@ -185,6 +185,8 @@ fun QuranVerseSheet(
     /** Whether the i'rab section opens word by word (#131), as the reader last left it. */
     irabWords: Boolean = false,
     onIrabWords: (Boolean) -> Unit = {},
+    /** Starts recitation at the verse (#126); null hides the button. */
+    onRecite: ((VerseKey) -> Unit)? = null,
 ) {
     var view by rememberSaveable { mutableStateOf<String?>(null) }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = view != null)
@@ -198,6 +200,7 @@ fun QuranVerseSheet(
             onAnnotate = onAnnotate,
             irabWords = irabWords,
             onIrabWords = onIrabWords,
+            onRecite = onRecite,
         )
     }
 }
@@ -219,6 +222,7 @@ internal fun VerseSheetContent(
     onAnnotate: ((VerseAnnotation) -> VerseAnnotation) -> Unit = {},
     irabWords: Boolean = false,
     onIrabWords: (Boolean) -> Unit = {},
+    onRecite: ((VerseKey) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
         val section = StudySection.entries.firstOrNull { it.name == view }
@@ -234,7 +238,7 @@ internal fun VerseSheetContent(
                 onAnnotate { it.copy(note = text.trim().ifEmpty { null }) }
                 onView(null)
             }, onCancel = { onView(null) })
-            else -> VerseActions(verse, study, annotation, onAnnotate, onStudy = { onView(it.name) }, onNote = { onView(NOTE_VIEW) })
+            else -> VerseActions(verse, study, annotation, onAnnotate, onStudy = { onView(it.name) }, onNote = { onView(NOTE_VIEW) }, onRecite = onRecite)
         }
     }
 }
@@ -259,6 +263,7 @@ private fun VerseActions(
     onAnnotate: ((VerseAnnotation) -> VerseAnnotation) -> Unit,
     onStudy: (StudySection) -> Unit,
     onNote: () -> Unit,
+    onRecite: ((VerseKey) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val text by produceState<String?>(null, verse) { value = withContext(Dispatchers.IO) { study.text(verse) } }
@@ -277,8 +282,9 @@ private fun VerseActions(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
             )
         }
-        // Four to a row, as on the design; recitation joins this grid later.
-        val tiles = listOf<@Composable (Modifier) -> Unit>(
+        // Four to a row, as on the design.
+        val tiles = listOfNotNull<@Composable (Modifier) -> Unit>(
+            onRecite?.let { recite -> { m -> ActionTile(R.drawable.ic_play, stringResource(R.string.quran_verse_recite), true, m) { recite(verse) } } },
             { m -> ActionTile(R.drawable.ic_book, stringResource(R.string.quran_verse_tafsir), true, m) { onStudy(StudySection.TAFSIR) } },
             { m -> ActionTile(R.drawable.ic_irab, stringResource(R.string.quran_verse_irab), true, m) { onStudy(StudySection.IRAB) } },
             { m -> ActionTile(R.drawable.ic_info, stringResource(R.string.quran_verse_asbab), true, m) { onStudy(StudySection.ASBAB) } },

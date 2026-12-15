@@ -109,7 +109,16 @@ internal val HafsText = FontFamily(Font(R.font.kfgqpc_hafs))
 
 /** The bar over the page once it is tapped: where the reader is, and the way to the index, search, «علاماتي» and text mode. */
 @Composable
-fun QuranToolsBar(title: String, onIndex: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, onMarks: () -> Unit = {}, onTextMode: () -> Unit = {}) {
+fun QuranToolsBar(
+    title: String,
+    onIndex: () -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+    onMarks: () -> Unit = {},
+    onTextMode: () -> Unit = {},
+    /** Recites from the top of the page (#126); null hides the button. */
+    onRecite: (() -> Unit)? = null,
+) {
     val skin = LocalSkin.current
     Row(
         modifier
@@ -139,6 +148,11 @@ fun QuranToolsBar(title: String, onIndex: () -> Unit, onSearch: () -> Unit, modi
         }
         IconButton(onClick = onMarks) {
             Icon(painterResource(R.drawable.ic_bookmark), contentDescription = stringResource(R.string.quran_tools_marks), modifier = Modifier.size(22.dp))
+        }
+        if (onRecite != null) {
+            IconButton(onClick = onRecite) {
+                Icon(painterResource(R.drawable.ic_headphones), contentDescription = stringResource(R.string.quran_tools_recite), modifier = Modifier.size(22.dp))
+            }
         }
         IconButton(onClick = onTextMode) {
             Icon(painterResource(R.drawable.ic_text_mode), contentDescription = stringResource(R.string.quran_tools_text_mode), modifier = Modifier.size(22.dp))
