@@ -143,6 +143,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             it[QURAN_TAFSIR] ?: StudyBooks.MUYASSAR.id,
             it[QURAN_TEXT_MODE] ?: false,
             (it[QURAN_TEXT_SIZE] ?: 1).coerceIn(QuranDisplay.TEXT_SIZES.indices),
+            it[QURAN_IRAB_WORDS] ?: false,
         )
     }.distinctUntilChanged()
 
@@ -164,6 +165,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setQuranTextMode(on: Boolean) {
         store.edit { it[QURAN_TEXT_MODE] = on }
+    }
+
+    suspend fun setQuranIrabWords(on: Boolean) {
+        store.edit { it[QURAN_IRAB_WORDS] = on }
     }
 
     suspend fun setQuranTextSize(step: Int) {
@@ -688,6 +693,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val QURAN_TAFSIR = intPreferencesKey("quran_default_tafsir")
         private val QURAN_TEXT_MODE = booleanPreferencesKey("quran_text_mode")
         private val QURAN_TEXT_SIZE = intPreferencesKey("quran_text_size")
+        private val QURAN_IRAB_WORDS = booleanPreferencesKey("quran_irab_words")
         private val HIGH_LATITUDE_RULE = stringPreferencesKey("high_latitude_rule")
         private val DIGITS = stringPreferencesKey("digit_style")
         private val THEME_MODE = stringPreferencesKey("theme_mode")

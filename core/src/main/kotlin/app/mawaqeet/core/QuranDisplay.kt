@@ -11,6 +11,8 @@ data class QuranDisplay(
     val textMode: Boolean = false,
     /** Text mode's size, a step of [TEXT_SIZES]. */
     val textSize: Int = 1,
+    /** The i'rab section opens word by word (#131) rather than on a book's text. */
+    val irabWords: Boolean = false,
 ) {
     companion object {
         /** Text mode's sizes in sp, from normal to very large for weak eyesight. */

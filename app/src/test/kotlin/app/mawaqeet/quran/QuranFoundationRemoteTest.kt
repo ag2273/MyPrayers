@@ -4,6 +4,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.mawaqeet.core.MushafRecord
 import app.mawaqeet.core.StudyRecord
 import app.mawaqeet.core.VerseKey
+import app.mawaqeet.core.VerseWord
+import app.mawaqeet.core.VerseWords
+import app.mawaqeet.core.WordPart
+import app.mawaqeet.core.WordPartKind
+import app.mawaqeet.core.WordRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -106,5 +111,57 @@ class QuranFoundationRemoteTest {
         val records = mutableListOf<StudyRecord>()
         QuranFoundationRemote.readStudyDump(json.byteInputStream(), records::add)
         assertEquals(listOf(StudyRecord(VerseKey(2, 1), "first\n\nsecond\n\nthird")), records)
+    }
+
+    @Test
+    fun `joins the treebank's roles to the corpus's words, linking each to its head`() {
+        // The shape of Quranpedia's syntax and morphology dumps, with placeholder words.
+        val syntax = """
+            {"license":{},"data":[{"surah":2,"ayah":14,"syntax":{"source":{},"sentences":[{"number":1,"surah":2,"ayah":14,"words":[
+              {"number":1,"text":"w1","tokens":[
+                {"number":1,"text":"c","pos":"حرف عطف","rel":"NonRel","rel_ar":null,"head":{"surah":2,"ayah":14,"word":1,"token":1}},
+                {"number":2,"text":"t","pos":"ظرف زمان","rel":"root","rel_ar":null,"head":{"surah":2,"ayah":14,"word":1,"token":2}}]},
+              {"number":2,"text":"w2","tokens":[
+                {"number":1,"text":"v","pos":"فعل","rel_ar":"شرط","head":{"surah":2,"ayah":14,"word":1,"token":2},"constituent":{"label":"x"}},
+                {"number":2,"text":"s","pos":"ضمير","rel_ar":"فاعل","head":{"surah":2,"ayah":14,"word":2,"token":1}}]}
+            ],"carried":[]}]}}]}
+        """.trimIndent()
+        val morphology = """
+            {"license":{},"data":[{"surah":2,"ayah":14,"morphology":{"source":{},"words":[
+              {"number":1,"text":"w1","translation":"And when","segments":[
+                {"form":"c","role":"prefix","pos":"حرف عطف","description":"حرف عطف","root":null,"lemma":"و","pattern":null},
+                {"form":"t","role":"stem","pos":"ظرف زمان","description":"ظرف زمان","root":null}]},
+              {"number":2,"text":"w2","translation":"\"\"\"they meet.\"\"\"","segments":[
+                {"form":"v","role":"stem","pos":"فعل ماضٍ","description":"فعل ماضٍ، الجذر (لقي)","root":"لقي","pattern":"فَعَلَ"},
+                {"form":"s","role":"suffix","pos":"ضمير متصل","description":"ضمير متصل","qualifiers":["x"]}]}
+            ]}}]}
+        """.trimIndent()
+        val roles = QuranFoundationRemote.readSyntax(syntax.byteInputStream())
+        val records = mutableListOf<StudyRecord>()
+        QuranFoundationRemote.readMorphology(morphology.byteInputStream(), roles, records::add)
+
+        assertEquals(listOf(VerseKey(2, 14)), records.map { it.verse })
+        val words = VerseWords.decode(records.single().text)
+        assertEquals(
+            listOf(
+                VerseWord(
+                    1, "w1", "And when",
+                    listOf(
+                        WordPart("c", WordPartKind.PREFIX, "حرف عطف", "حرف عطف", lemma = "و"),
+                        WordPart("t", WordPartKind.STEM, "ظرف زمان", "ظرف زمان"),
+                    ),
+                ),
+                VerseWord(
+                    2, "w2", "they meet.",
+                    listOf(
+                        WordPart("v", WordPartKind.STEM, "فعل ماضٍ", "فعل ماضٍ، الجذر (لقي)", root = "لقي", pattern = "فَعَلَ"),
+                        WordPart("s", WordPartKind.SUFFIX, "ضمير متصل", "ضمير متصل"),
+                    ),
+                    // The verb hangs on another word (named whole); its pronoun on a part of its own word.
+                    listOf(WordRole("v", "فعل", "شرط", "w1"), WordRole("s", "ضمير", "فاعل", "v")),
+                ),
+            ),
+            words,
+        )
     }
 }

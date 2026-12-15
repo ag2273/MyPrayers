@@ -91,6 +91,15 @@ object Credits {
             "Quranpedia (الموسوعة القرآنية)", CreditKind.DATASET, "Free to use in apps",
             "https://quranpedia.net/", R.string.about_use_quranpedia,
         ),
+        // The word by word pack (#131) comes through Quranpedia; the corpus asks every use to name it with a link.
+        Credit(
+            "Quranic Arabic Corpus (Kais Dukes, University of Leeds)", CreditKind.DATASET, "GNU General Public License",
+            "https://corpus.quran.com", R.string.about_use_quran_corpus,
+        ),
+        Credit(
+            "The Quranic Treebank (NoorBayan)", CreditKind.DATASET, "MIT License",
+            "https://github.com/NoorBayan/Quranic", R.string.about_use_quran_treebank,
+        ),
     )
 
     /** The credits of [kind], in list order. The adhan recordings are deliberately not credited, so there is no kind for them. */

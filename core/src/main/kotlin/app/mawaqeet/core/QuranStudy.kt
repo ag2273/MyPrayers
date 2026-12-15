@@ -4,7 +4,12 @@ package app.mawaqeet.core
 data class StudyRecord(val verse: VerseKey, val text: String)
 
 /** What a Study Book is read for: the verse sheet opens each kind from its own button. */
-enum class StudyKind { TAFSIR, IRAB, ASBAB, AHKAM, TRANSLATION }
+enum class StudyKind {
+    TAFSIR, IRAB, ASBAB, AHKAM, TRANSLATION,
+
+    /** Word by word i'rab (#131): each verse's words with their role and morphology, read as [VerseWords]. */
+    WORDS,
+}
 
 /** Where a Study Book is downloaded from. */
 enum class StudySource {
@@ -19,6 +24,9 @@ enum class StudySource {
 
     /** A Quran Foundation translation (Content API `quran/translations/{id}`). */
     QF_TRANSLATION,
+
+    /** Quranpedia's `syntax` and `morphology` dumps together: the Quranic Treebank and the Quranic Arabic Corpus. */
+    QURANPEDIA_WORDS,
 }
 
 /** A book read beside the Mushaf. [id] is the book's id at its [source]. */
@@ -39,13 +47,20 @@ data class StudyBook(
     fun author(arabic: Boolean) = if (arabic) authorAr else authorEn
 
     /** The book's files on the phone are named by this. */
-    val key: String get() = if (source == StudySource.QF_TRANSLATION) "qf-t$id" else id.toString()
+    val key: String get() = when (source) {
+        StudySource.QF_TRANSLATION -> "qf-t$id"
+        StudySource.QURANPEDIA_WORDS -> "words"
+        else -> id.toString()
+    }
 }
 
 /**
  * The Study Books the app offers. Al-Muyassar comes with the Mushaf; the others are optional packs (#121) from
  * Quranpedia's dumps (version 2026-08-10) and, for English meanings, Quran Foundation.
  */
+/** The word by word pack on the phone (measured from the 2026-12-12 dumps). */
+private const val WORDS_BYTES = 19_228_557L
+
 object StudyBooks {
     private fun tafsir(id: Int, ar: String, en: String, authorAr: String, authorEn: String, download: Long, bytes: Long, kind: StudyKind = StudyKind.TAFSIR) =
         StudyBook(id, ar, en, authorAr, authorEn, kind, StudySource.QURANPEDIA_TAFSIR, download, bytes)
@@ -76,12 +91,21 @@ object StudyBooks {
         StudyKind.TRANSLATION, StudySource.QF_TRANSLATION, 1_300_000, 912_348,
     )
 
-    val all: List<StudyBook> = listOf(MUYASSAR, SAADI, IBN_KATHIR, TABARI, BAGHAWI, JALALAYN, MUJTABA, TIBYAN, NAHHAS, WAHIDI, QURTUBI, JASSAS, SAHEEH)
+    /**
+     * Word by word i'rab: one pack of two dumps. The morphology is the Quranic Arabic Corpus (GNU GPL: every use names
+     * the corpus with a link to corpus.quran.com); the syntax is the Quranic Treebank (MIT).
+     */
+    val WORDS = StudyBook(
+        0, "الإعراب كلمة بكلمة", "Word by word i'rab", "المدونة القرآنية العربية وشجرة النحو القرآنية",
+        "Quranic Arabic Corpus and Quranic Treebank", StudyKind.WORDS, StudySource.QURANPEDIA_WORDS, 5_630_015, WORDS_BYTES,
+    )
+
+    val all: List<StudyBook> = listOf(MUYASSAR, SAADI, IBN_KATHIR, TABARI, BAGHAWI, JALALAYN, MUJTABA, TIBYAN, NAHHAS, WORDS, WAHIDI, QURTUBI, JASSAS, SAHEEH)
 
     /** The packs a reader may download or delete; al-Muyassar comes and goes with the Mushaf. */
     val optional: List<StudyBook> = all - MUYASSAR
 
-    fun byId(id: Int): StudyBook? = all.firstOrNull { it.id == id && it.source != StudySource.QF_TRANSLATION }
+    fun byId(id: Int): StudyBook? = all.firstOrNull { it.id == id && it.source != StudySource.QF_TRANSLATION && it.source != StudySource.QURANPEDIA_WORDS }
 
     fun byKey(key: String): StudyBook? = all.firstOrNull { it.key == key }
 

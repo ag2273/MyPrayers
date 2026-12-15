@@ -11,6 +11,11 @@ import app.mawaqeet.core.StudyBook
 import app.mawaqeet.core.StudyRecord
 import app.mawaqeet.core.StudySource
 import app.mawaqeet.core.VerseKey
+import app.mawaqeet.core.VerseWord
+import app.mawaqeet.core.VerseWords
+import app.mawaqeet.core.WordPart
+import app.mawaqeet.core.WordPartKind
+import app.mawaqeet.core.WordRole
 import java.util.zip.GZIPInputStream
 import java.io.File
 import java.io.IOException
@@ -114,6 +119,11 @@ class QuranFoundationRemote(
             open("${studyBase.trimEnd('/')}/asbab-book-${book.id}.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
         StudySource.QURANPEDIA_IRAB ->
             open("${studyBase.trimEnd('/')}/e3rab-book-${book.id}.json.gz").use { readStudyDump(GZIPInputStream(it), sink) }
+        StudySource.QURANPEDIA_WORDS -> {
+            // The syntax comes first and stays in memory (about two MB of roles); the morphology then streams past it.
+            val roles = open("${studyBase.trimEnd('/')}/syntax.json.gz").use { readSyntax(GZIPInputStream(it)) }
+            open("${studyBase.trimEnd('/')}/morphology.json.gz").use { readMorphology(GZIPInputStream(it), roles, sink) }
+        }
         StudySource.QF_TRANSLATION -> {
             val t = token()
             open(t.apiBase.trimEnd('/') + "/quran/translations/${book.id}?fields=verse_key", t).use { readTranslation(it, sink) }
@@ -230,6 +240,244 @@ class QuranFoundationRemote(
                 }
                 r.endObject()
             }
+        }
+
+        /**
+         * Reads Quranpedia's `syntax` dump (the Quranic Treebank): each verse's word roles by word number, each linked
+         * to the word (or, inside one word, the part) it depends on.
+         */
+        fun readSyntax(input: InputStream): Map<Int, Map<Int, List<WordRole>>> {
+            class Pending(val verse: Int, val word: Int, val text: String, val pos: String, val role: String, val head: Long?)
+            val pending = ArrayList<Pending>()
+            val wordTexts = HashMap<Long, String>()
+            val tokenTexts = HashMap<Long, String>()
+            // Labels repeat tens of thousands of times: keep one copy of each.
+            val labels = HashMap<String, String>()
+            fun label(s: String) = labels.getOrPut(s) { s }
+            fun place(verse: Int, word: Int, token: Int = 0) = (verse.toLong() shl 20) or (word.toLong() shl 8) or token.toLong()
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() != "data") { r.skipValue(); continue }
+                    r.beginArray()
+                    while (r.hasNext()) {
+                        var verse = 0
+                        r.beginObject()
+                        while (r.hasNext()) {
+                            when (r.nextName()) {
+                                "surah", "ayah" -> r.skipValue()
+                                "syntax" -> {
+                                    r.beginObject()
+                                    while (r.hasNext()) {
+                                        if (r.nextName() != "sentences") { r.skipValue(); continue }
+                                        r.beginArray()
+                                        while (r.hasNext()) {
+                                            r.beginObject()
+                                            var surah = 0
+                                            var ayah = 0
+                                            while (r.hasNext()) {
+                                                when (r.nextName()) {
+                                                    "surah" -> surah = r.nextInt()
+                                                    "ayah" -> ayah = r.nextInt()
+                                                    "words" -> {
+                                                        verse = QuranIndex.verseId(VerseKey(surah, ayah))
+                                                        r.beginArray()
+                                                        while (r.hasNext()) readSyntaxWord(r, verse, ::label, ::place, wordTexts, tokenTexts) { word, text, pos, role, head ->
+                                                            pending += Pending(verse, word, text, pos, role, head)
+                                                        }
+                                                        r.endArray()
+                                                    }
+                                                    else -> r.skipValue()
+                                                }
+                                            }
+                                            r.endObject()
+                                        }
+                                        r.endArray()
+                                    }
+                                    r.endObject()
+                                }
+                                else -> r.skipValue()
+                            }
+                        }
+                        r.endObject()
+                    }
+                    r.endArray()
+                }
+                r.endObject()
+            }
+            val roles = HashMap<Int, MutableMap<Int, MutableList<WordRole>>>()
+            for (p in pending) {
+                // A part linked to another part of its own word names that part; otherwise the head's whole word.
+                val head = p.head?.let { h ->
+                    val sameWord = (h ushr 8) == (place(p.verse, p.word) ushr 8)
+                    if (sameWord) tokenTexts[h] else wordTexts[h and 0xFF.inv().toLong()]
+                }
+                roles.getOrPut(p.verse) { HashMap() }.getOrPut(p.word) { ArrayList() } += WordRole(p.text, p.pos, p.role, head)
+            }
+            return roles
+        }
+
+        private fun readSyntaxWord(
+            r: JsonReader,
+            verse: Int,
+            label: (String) -> String,
+            place: (Int, Int, Int) -> Long,
+            wordTexts: MutableMap<Long, String>,
+            tokenTexts: MutableMap<Long, String>,
+            sink: (word: Int, text: String, pos: String, role: String, head: Long?) -> Unit,
+        ) {
+            var word = 0
+            var text = ""
+            r.beginObject()
+            while (r.hasNext()) {
+                when (r.nextName()) {
+                    "number" -> word = r.nextInt()
+                    "text" -> text = r.nextString()
+                    "tokens" -> {
+                        r.beginArray()
+                        while (r.hasNext()) {
+                            var number = 0
+                            var tokenText = ""
+                            var pos = ""
+                            var role: String? = null
+                            var head: Long? = null
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                when (r.nextName()) {
+                                    "number" -> number = r.nextInt()
+                                    "text" -> tokenText = r.nextString()
+                                    "pos" -> pos = if (r.peek() == JsonToken.STRING) label(r.nextString()) else "".also { r.skipValue() }
+                                    "rel_ar" -> role = if (r.peek() == JsonToken.STRING) label(r.nextString()) else null.also { r.skipValue() }
+                                    "head" -> head = if (r.peek() == JsonToken.BEGIN_OBJECT) {
+                                        var s = 0
+                                        var a = 0
+                                        var w = 0
+                                        var t = 0
+                                        r.beginObject()
+                                        while (r.hasNext()) {
+                                            when (r.nextName()) {
+                                                "surah" -> s = r.nextInt()
+                                                "ayah" -> a = r.nextInt()
+                                                "word" -> w = r.nextInt()
+                                                "token" -> t = r.nextInt()
+                                                else -> r.skipValue()
+                                            }
+                                        }
+                                        r.endObject()
+                                        if (s in 1..QuranIndex.SURAHS && a in 1..QuranIndex.versesIn(s)) place(QuranIndex.verseId(VerseKey(s, a)), w, t) else null
+                                    } else null.also { r.skipValue() }
+                                    else -> r.skipValue()
+                                }
+                            }
+                            r.endObject()
+                            tokenTexts[place(verse, word, number)] = tokenText
+                            // A part that points at itself has no head: it is the sentence's root.
+                            if (role != null) sink(word, tokenText, pos, role, head?.takeIf { it != place(verse, word, number) })
+                        }
+                        r.endArray()
+                    }
+                    else -> r.skipValue()
+                }
+            }
+            r.endObject()
+            wordTexts[place(verse, word, 0)] = text
+        }
+
+        /**
+         * Reads Quranpedia's `morphology` dump (the Quranic Arabic Corpus) and hands each verse's words, with their
+         * [roles] from the syntax dump, to [sink] as [VerseWords] lines.
+         */
+        fun readMorphology(input: InputStream, roles: Map<Int, Map<Int, List<WordRole>>>, sink: (StudyRecord) -> Unit) {
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() != "data") { r.skipValue(); continue }
+                    r.beginArray()
+                    while (r.hasNext()) {
+                        var surah = 0
+                        var ayah = 0
+                        val words = mutableListOf<VerseWord>()
+                        r.beginObject()
+                        while (r.hasNext()) {
+                            when (r.nextName()) {
+                                "surah" -> surah = r.nextInt()
+                                "ayah" -> ayah = r.nextInt()
+                                "morphology" -> {
+                                    r.beginObject()
+                                    while (r.hasNext()) {
+                                        if (r.nextName() != "words") { r.skipValue(); continue }
+                                        r.beginArray()
+                                        while (r.hasNext()) words += readMorphologyWord(r)
+                                        r.endArray()
+                                    }
+                                    r.endObject()
+                                }
+                                else -> r.skipValue()
+                            }
+                        }
+                        r.endObject()
+                        if (surah !in 1..QuranIndex.SURAHS || ayah !in 1..QuranIndex.versesIn(surah) || words.isEmpty()) continue
+                        val verse = VerseKey(surah, ayah)
+                        val verseRoles = roles[QuranIndex.verseId(verse)].orEmpty()
+                        val full = words.map { it.copy(roles = verseRoles[it.number].orEmpty()) }
+                        sink(StudyRecord(verse, VerseWords.encode(full)))
+                    }
+                    r.endArray()
+                }
+                r.endObject()
+            }
+        }
+
+        private fun readMorphologyWord(r: JsonReader): VerseWord {
+            var number = 0
+            var text = ""
+            var translation: String? = null
+            val parts = mutableListOf<WordPart>()
+            fun optional(): String? = if (r.peek() == JsonToken.STRING) r.nextString().takeIf { it.isNotBlank() } else null.also { r.skipValue() }
+            r.beginObject()
+            while (r.hasNext()) {
+                when (r.nextName()) {
+                    "number" -> number = r.nextInt()
+                    "text" -> text = r.nextString()
+                    // The glosses carry stray quote marks from the corpus's spreadsheet export.
+                    "translation" -> translation = optional()?.replace("\"\"\"", "\"")?.trim('"', ' ')?.takeIf { it.isNotEmpty() }
+                    "segments" -> {
+                        r.beginArray()
+                        while (r.hasNext()) {
+                            var form = ""
+                            var kind = WordPartKind.STEM
+                            var pos = ""
+                            var description: String? = null
+                            var root: String? = null
+                            var lemma: String? = null
+                            var pattern: String? = null
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                when (r.nextName()) {
+                                    "form" -> form = optional().orEmpty()
+                                    "role" -> kind = when (optional()) {
+                                        "prefix" -> WordPartKind.PREFIX
+                                        "suffix" -> WordPartKind.SUFFIX
+                                        else -> WordPartKind.STEM
+                                    }
+                                    "pos" -> pos = optional().orEmpty()
+                                    "description" -> description = optional()
+                                    "root" -> root = optional()
+                                    "lemma" -> lemma = optional()
+                                    "pattern" -> pattern = optional()
+                                    else -> r.skipValue()
+                                }
+                            }
+                            r.endObject()
+                            parts += WordPart(form, kind, pos, description ?: pos, root, lemma, pattern)
+                        }
+                        r.endArray()
+                    }
+                    else -> r.skipValue()
+                }
+            }
+            r.endObject()
+            return VerseWord(number, text, translation, parts)
         }
 
         private val footnotes = Regex("(?is)<sup[^>]*>.*?</sup>")

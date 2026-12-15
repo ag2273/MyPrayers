@@ -179,3 +179,7 @@ _Avoid_: Eid days (Tashreeq is included), haram day
 **Verse Annotation**:
 What the reader keeps about one verse of the Mushaf: a highlight in one of four colours «تظليل» (drawn behind the verse's words on its page), a bookmark «علامة», and a private note «ملاحظة», any of them, set from the verse sheet a long press opens. All of them are listed in «علاماتي», which opens each verse on its page. They live only on this phone, need no account, and travel in the Backup File.
 _Avoid_: Favourite, tag, comment
+
+**Word by Word I'rab**:
+The i'rab section's second mode «كلمة بكلمة»: the verse's words as buttons, and for the chosen word its role in the sentence (from the Quranic Treebank) and its morphology, part by part (from the Quranic Arabic Corpus, always credited with a link to corpus.quran.com). It comes in one optional pack, downloaded and deleted like a Study Book; the other mode «شرح الكتاب» reads an i'rab book's prose. The app remembers which mode the reader left it in.
+_Avoid_: Word analysis, parsing, grammar mode

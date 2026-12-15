@@ -420,7 +420,8 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
             var position = 0L
             files.writeStream(bookTextFile(book)) { out ->
                 remote.studyBook(book) { r ->
-                    val text = StudyText.clean(r.text)
+                    // Word by word entries are already plain lines; cleaning would fold their tabs.
+                    val text = if (book.kind == StudyKind.WORDS) r.text.trim() else StudyText.clean(r.text)
                     if (text.isNotEmpty()) {
                         // An entry is its offset (high 40 bits) and length (low 24 bits) in the text file.
                         val bytes = text.toByteArray(Charsets.UTF_8)
@@ -484,6 +485,12 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
         val count = QuranIndex.versesIn(verse.surah)
         while (last < count && index[id + (last - verse.ayah) + 1] == entry) last++
         return StudyEntry(book, verse.surah, first..last, bytes.toString(Charsets.UTF_8))
+    }
+
+    /** The words of [verse] with their i'rab and morphology (#131), or null while the word by word pack isn't on the phone. */
+    fun words(verse: VerseKey): List<VerseWord>? {
+        if (!hasBook(StudyBooks.WORDS)) return null
+        return study(StudyBooks.WORDS, verse)?.let { VerseWords.decode(it.text) }.orEmpty()
     }
 
     /** What of the Mushaf is on the phone now. */

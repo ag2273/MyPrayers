@@ -839,6 +839,8 @@
     <string name="quran_page_description">Page %1$s of the Mushaf, %2$s</string>
     <string name="about_use_quran_foundation">Madinah Mushaf pages, the Quran text and the Saheeh International translation</string>
     <string name="about_use_quranpedia">Tafsir (al-Muyassar, al-Sa\'di, Ibn Kathir, al-Tabari, al-Baghawi, al-Jalalayn), i\'rab (al-Kharrat, al-\'Ukbari, Ibn al-Nahhas), al-Wahidi\'s asbab al-nuzul, and rulings (al-Qurtubi, al-Jassas)</string>
+    <string name="about_use_quran_corpus">Morphology of each word in word by word i\'rab</string>
+    <string name="about_use_quran_treebank">Each word\'s role in the sentence in word by word i\'rab</string>
     <string name="quran_verse_action">Options for verse %1$s of Surah %2$s</string>
     <string name="quran_verse_title">Surah %1$s · verse %2$s</string>
     <string name="quran_verse_tafsir">Tafsir</string>
@@ -884,6 +886,18 @@
     <string name="quran_verse_irab">I\'rab</string>
     <string name="quran_irab_none">This book has no i\'rab for this verse.</string>
     <string name="quran_irab_missing">The i\'rab books aren\'t downloaded yet. Download one to read offline:</string>
+    <string name="quran_irab_mode_book">Book</string>
+    <string name="quran_irab_mode_words">Word by word</string>
+    <string name="quran_words_missing">Word by word i\'rab shows each word\'s role in the sentence and its morphology. Download its pack once to use it offline:</string>
+    <string name="quran_words_none">No word data for this verse.</string>
+    <string name="quran_words_pick">Choose a word to see its i\'rab and morphology.</string>
+    <string name="quran_words_role">Role in the sentence</string>
+    <string name="quran_words_linked">linked to «%1$s»</string>
+    <string name="quran_words_no_role">No separate role in the Treebank.</string>
+    <string name="quran_words_morphology">Morphology</string>
+    <string name="quran_words_word">Word %1$s</string>
+    <string name="quran_words_credit_corpus">Morphology from the Quranic Arabic Corpus (corpus.quran.com)</string>
+    <string name="quran_words_credit_treebank">and syntax from the Quranic Treebank (NoorBayan)</string>
     <string name="quran_downloads_irab_group">I\'rab</string>
     <string name="quran_verse_asbab">Revelation</string>
     <string name="quran_verse_ahkam">Rulings</string>

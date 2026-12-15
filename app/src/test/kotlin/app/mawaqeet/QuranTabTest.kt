@@ -1,5 +1,10 @@
 package app.mawaqeet
 
+import app.mawaqeet.core.VerseWord
+import app.mawaqeet.core.VerseWords
+import app.mawaqeet.core.WordPart
+import app.mawaqeet.core.WordPartKind
+import app.mawaqeet.core.WordRole
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -191,6 +196,26 @@ class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
     override fun studyBook(book: StudyBook, sink: (StudyRecord) -> Unit) {
         if (!online) throw IOException("offline")
         booksFetched += book.key
+        if (book.kind == StudyKind.WORDS) {
+            // Every verse of Al-Fatihah as the same two words: a preposition with its noun, then a word in iḍāfa.
+            val words = listOf(
+                VerseWord(
+                    1, "بِسۡمِ", "In (the) name",
+                    listOf(
+                        WordPart("بِ", WordPartKind.PREFIX, "حرف جر", "حرف جر"),
+                        WordPart("سْمِ", WordPartKind.STEM, "اسم", "اسم مجرور، الجذر (سمو)", root = "سمو"),
+                    ),
+                    listOf(WordRole("سْمِ", "اسم", "مجرور", "بِ")),
+                ),
+                VerseWord(
+                    2, "ٱللَّهِ", "(of) Allah",
+                    listOf(WordPart("ٱللَّهِ", WordPartKind.STEM, "لفظ الجلالة", "لفظ الجلالة مجرور")),
+                    listOf(WordRole("ٱللَّهِ", "لفظ الجلالة", "مضاف إليه", "بِسْمِ")),
+                ),
+            )
+            for (ayah in 1..7) sink(StudyRecord(VerseKey(1, ayah), VerseWords.encode(words)))
+            return
+        }
         for (id in 1..QuranIndex.VERSES) {
             val verse = QuranIndex.verseOf(id)
             val text = when (book.kind) {

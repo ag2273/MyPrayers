@@ -176,6 +176,43 @@ class QuranLibraryTest {
     }
 
     @Test
+    fun wordByWordGivesEachWordItsPartsAndRoles() {
+        assertNull(library.words(VerseKey(2, 14)))
+        library.ensureBook(StudyBooks.WORDS)
+        val words = assertNotNull(library.words(VerseKey(2, 14)))
+        assertEquals(listOf("وَإِذَا", "لَقُوا"), words.map { it.text })
+
+        // A conjunction before the stem: two parts, and no role of its own in the sentence.
+        val first = words[0]
+        assertEquals(listOf(WordPartKind.PREFIX, WordPartKind.STEM), first.parts.map { it.kind })
+        assertEquals(emptyList(), first.roles)
+
+        // A pronoun after the stem: the verb and its subject, each linked to what it depends on.
+        val second = words[1]
+        assertEquals("they meet", second.translation)
+        assertEquals("لقي", second.parts[0].root)
+        assertEquals("فَعَلَ", second.parts[0].pattern)
+        assertNull(second.parts[1].root)
+        assertEquals(WordRole("وا", "ضمير", "فاعل", "لَقُ"), second.roles[1])
+        assertEquals("وَإِذَا", second.roles[0].head)
+    }
+
+    @Test
+    fun wordByWordHasNoWordsForAVerseItDoesNotCover() {
+        library.ensureBook(StudyBooks.WORDS)
+        assertEquals(emptyList(), library.words(VerseKey(2, 15)))
+        library.deleteBook(StudyBooks.WORDS)
+        assertNull(library.words(VerseKey(2, 14)))
+    }
+
+    @Test
+    fun verseWordsSurviveFieldsWithTabsAndMissingValues() {
+        val words = listOf(VerseWord(1, "a\tb", null, listOf(WordPart("x", WordPartKind.STEM, "p", "d")), listOf(WordRole("x", "p", "r"))))
+        val back = VerseWords.decode(VerseWords.encode(words))
+        assertEquals(listOf(VerseWord(1, "a b", null, listOf(WordPart("x", WordPartKind.STEM, "p", "d")), listOf(WordRole("x", "p", "r")))), back)
+    }
+
+    @Test
     fun aBrokenPackDownloadLeavesNothingBehind() {
         site.failBookAfter = 3
         assertFailsWith<IOException> { library.ensureBook(StudyBooks.IBN_KATHIR) }
@@ -466,6 +503,28 @@ class FakeQuranSite : QuranRemote {
         if (book.kind == StudyKind.IRAB) {
             // I'rab for every verse of Al-Fatihah but its last.
             for (ayah in 1..6) sink(StudyRecord(VerseKey(1, ayah), "i'rab of 1:$ayah"))
+            return
+        }
+        if (book.kind == StudyKind.WORDS) {
+            // The first two words of 2:14, each a stem with a clitic: a conjunction before, a pronoun after.
+            val words = listOf(
+                VerseWord(
+                    1, "وَإِذَا", "And when",
+                    listOf(
+                        WordPart("وَ", WordPartKind.PREFIX, "حرف عطف", "حرف عطف", lemma = "و"),
+                        WordPart("إِذَا", WordPartKind.STEM, "ظرف زمان", "ظرف زمان", lemma = "إِذا"),
+                    ),
+                ),
+                VerseWord(
+                    2, "لَقُوا", "they meet",
+                    listOf(
+                        WordPart("لَقُ", WordPartKind.STEM, "فعل ماضٍ", "فعل ماضٍ، الجذر (لقي)", root = "لقي", pattern = "فَعَلَ"),
+                        WordPart("وا", WordPartKind.SUFFIX, "ضمير متصل", "ضمير متصل، للغائبين"),
+                    ),
+                    listOf(WordRole("لَقُ", "فعل", "شرط", "وَإِذَا"), WordRole("وا", "ضمير", "فاعل", "لَقُ")),
+                ),
+            )
+            sink(StudyRecord(VerseKey(2, 14), VerseWords.encode(words)))
             return
         }
         if (book.kind == StudyKind.ASBAB) {

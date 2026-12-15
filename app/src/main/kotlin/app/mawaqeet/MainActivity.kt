@@ -740,6 +740,8 @@ class MainActivity : AppCompatActivity() {
                                     onAnnotate = { change -> scope.launch(Dispatchers.IO) { app.verseAnnotations.edit(verse, change) } },
                                     onVerse = { quranSelected = it },
                                     onDismiss = { quranSelected = null },
+                                    irabWords = quranDisplay.irabWords,
+                                    onIrabWords = { on -> scope.launch { settingsStore.setQuranIrabWords(on) } },
                                 )
                             }
                             when (quranPanel) {

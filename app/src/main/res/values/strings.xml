@@ -903,6 +903,8 @@
     <string name="quran_page_description">صفحة %1$s من المصحف، %2$s</string>
     <string name="about_use_quran_foundation">صفحات مصحف المدينة ونص القرآن، وترجمة صحيح إنترناشونال</string>
     <string name="about_use_quranpedia">التفاسير (الميسر، السعدي، ابن كثير، الطبري، البغوي، الجلالين)، والإعراب (المجتبى للخراط، التبيان للعكبري، إعراب القرآن للنحاس)، وأسباب النزول للواحدي، والأحكام (القرطبي، الجصاص)</string>
+    <string name="about_use_quran_corpus">صرف كل كلمة في عرض الإعراب كلمة بكلمة</string>
+    <string name="about_use_quran_treebank">إعراب كل كلمة في عرض الإعراب كلمة بكلمة</string>
     <string name="quran_verse_action">خيارات الآية %1$s من سورة %2$s</string>
     <string name="quran_verse_title">سورة %1$s · الآية %2$s</string>
     <string name="quran_verse_tafsir">التفسير</string>
@@ -948,6 +950,18 @@
     <string name="quran_verse_irab">الإعراب</string>
     <string name="quran_irab_none">لا يوجد إعراب لهذه الآية في هذا الكتاب.</string>
     <string name="quran_irab_missing">كتب الإعراب غير محمّلة بعد. حمّل واحدًا منها ليعمل دون إنترنت:</string>
+    <string name="quran_irab_mode_book">شرح الكتاب</string>
+    <string name="quran_irab_mode_words">كلمة بكلمة</string>
+    <string name="quran_words_missing">يعرض الإعراب كلمة بكلمة موقع كل كلمة من الجملة وصرفها. نزّل حزمته مرة واحدة ليعمل دون إنترنت:</string>
+    <string name="quran_words_none">لا تتوفر بيانات الكلمات لهذه الآية.</string>
+    <string name="quran_words_pick">اختر كلمة لعرض إعرابها وصرفها.</string>
+    <string name="quran_words_role">موقعها من الإعراب</string>
+    <string name="quran_words_linked">متعلّقة بـ «%1$s»</string>
+    <string name="quran_words_no_role">ليس لها موقع إعرابي مستقل في شجرة النحو.</string>
+    <string name="quran_words_morphology">الصرف</string>
+    <string name="quran_words_word">الكلمة %1$s</string>
+    <string name="quran_words_credit_corpus">الصرف من المدونة القرآنية العربية (corpus.quran.com)</string>
+    <string name="quran_words_credit_treebank">والإعراب من شجرة النحو القرآنية (NoorBayan)</string>
     <string name="quran_downloads_irab_group">الإعراب</string>
     <string name="quran_verse_asbab">أسباب النزول</string>
     <string name="quran_verse_ahkam">الأحكام</string>

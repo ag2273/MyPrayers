@@ -16,6 +16,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.quran.QuranDownloads
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -25,7 +26,7 @@ import org.robolectric.annotation.Config
 
 /** The verse sheet (#120, #121): a long press on a verse, its tafsir, asbab al-nuzul and rulings, copy and share. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [36], qualifiers = "ar")
+@Config(sdk = [36], qualifiers = "ar-w393dp-h852dp")
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class QuranVerseTest {
     @get:Rule(order = 0)
@@ -42,6 +43,7 @@ class QuranVerseTest {
         runBlocking {
             app.settings.setLastReadPage(1)
             app.settings.setQuranDefaultTafsir(StudyBooks.MUYASSAR.id)
+            app.settings.setQuranIrabWords(false)
         }
         app.getSharedPreferences("quran_downloads", 0).edit().putBoolean("offer_answered", true).commit()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
@@ -154,5 +156,27 @@ class QuranVerseTest {
         compose.onNode(hasText("الإعراب") and hasClickAction()).performClick()
         waitFor(hasText("كتب الإعراب غير محمّلة بعد", substring = true))
         compose.onNodeWithContentDescription("تنزيل المجتبى من مشكل إعراب القرآن").assertExists()
+    }
+
+    @Test
+    fun `word by word offers its pack, then shows each word's role and morphology, and is remembered`() {
+        openVerse(1)
+        compose.onNode(hasText("الإعراب") and hasClickAction()).performClick()
+        compose.onNode(hasText("كلمة بكلمة") and hasClickAction()).performClick()
+        waitFor(hasText("يعرض الإعراب كلمة بكلمة", substring = true))
+        compose.onNodeWithContentDescription("تنزيل الإعراب كلمة بكلمة").assertExists()
+        compose.waitUntil(5_000) { runBlocking { app.settings.quranDisplay.first().irabWords } }
+
+        downloaded(StudyBooks.WORDS)
+        // The first word is chosen at first: its noun is genitive after the preposition.
+        waitFor(hasText("موقعها من الإعراب"))
+        compose.onNode(hasText("مجرور")).assertExists()
+        compose.onNode(hasText("متعلّقة بـ «بِ»")).assertExists()
+        compose.onNode(hasText("اسم مجرور، الجذر (سمو)")).assertExists()
+        compose.onNode(hasText("الصرف من المدونة القرآنية العربية", substring = true)).assertExists()
+
+        compose.onNodeWithContentDescription("الكلمة ٢", substring = true).performClick()
+        waitFor(hasText("مضاف إليه"))
+        compose.onNode(hasText("لفظ الجلالة مجرور")).assertExists()
     }
 }

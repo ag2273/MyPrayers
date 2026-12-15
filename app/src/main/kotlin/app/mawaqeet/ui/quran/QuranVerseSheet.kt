@@ -91,6 +91,7 @@ import app.mawaqeet.core.StudyBook
 import app.mawaqeet.core.StudyBooks
 import app.mawaqeet.core.StudyEntry
 import app.mawaqeet.core.VerseKey
+import app.mawaqeet.core.VerseWord
 import app.mawaqeet.ui.LocalDisplayFormatter
 import app.mawaqeet.ui.theme.LocalSkin
 import kotlinx.coroutines.Dispatchers
@@ -108,6 +109,9 @@ interface VerseStudy {
      */
     @Throws(IOException::class)
     fun study(book: StudyBook, verse: VerseKey): StudyEntry?
+
+    /** The words of [verse] with their i'rab and morphology (#131); null while the word by word pack isn't downloaded. */
+    fun words(verse: VerseKey): List<VerseWord>? = null
 }
 
 /** The verse sheet and tafsir over the app's [library]. */
@@ -120,6 +124,8 @@ fun libraryStudy(library: QuranLibrary): VerseStudy = object : VerseStudy {
         else if (!library.hasBook(book)) throw IOException("${book.key} isn't downloaded")
         return library.study(book, verse)
     }
+
+    override fun words(verse: VerseKey): List<VerseWord>? = library.words(verse)
 }
 
 /** The study view's sections; each opens from its own button in the verse sheet. English meanings sit with tafsir. */
@@ -171,6 +177,9 @@ fun QuranVerseSheet(
     annotation: VerseAnnotation? = null,
     /** Changes what is kept about the verse; the app stores it. */
     onAnnotate: ((VerseAnnotation) -> VerseAnnotation) -> Unit = {},
+    /** Whether the i'rab section opens word by word (#131), as the reader last left it. */
+    irabWords: Boolean = false,
+    onIrabWords: (Boolean) -> Unit = {},
 ) {
     var view by rememberSaveable { mutableStateOf<String?>(null) }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = view != null)
@@ -182,6 +191,8 @@ fun QuranVerseSheet(
             onVerse = onVerse,
             annotation = annotation,
             onAnnotate = onAnnotate,
+            irabWords = irabWords,
+            onIrabWords = onIrabWords,
         )
     }
 }
@@ -201,11 +212,19 @@ internal fun VerseSheetContent(
     onVerse: (VerseKey) -> Unit,
     annotation: VerseAnnotation? = null,
     onAnnotate: ((VerseAnnotation) -> VerseAnnotation) -> Unit = {},
+    irabWords: Boolean = false,
+    onIrabWords: (Boolean) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
         val section = StudySection.entries.firstOrNull { it.name == view }
         when {
-            section != null -> StudyView(verse, study, section, defaultTafsir, packs, onSection = { onView(it.name) }, onVerse = onVerse)
+            section != null -> StudyView(
+                verse, study, section, defaultTafsir, packs,
+                onSection = { onView(it.name) },
+                onVerse = onVerse,
+                words = section == StudySection.IRAB && irabWords,
+                onWords = onIrabWords,
+            )
             view == NOTE_VIEW -> NoteEditor(verse, annotation?.note.orEmpty(), onSave = { text ->
                 onAnnotate { it.copy(note = text.trim().ifEmpty { null }) }
                 onView(null)
@@ -367,6 +386,8 @@ private fun StudyView(
     packs: StudyPacks,
     onSection: (StudySection) -> Unit,
     onVerse: (VerseKey) -> Unit,
+    words: Boolean = false,
+    onWords: (Boolean) -> Unit = {},
 ) {
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
     val ready = section.books.filter(packs::ready)
@@ -380,7 +401,16 @@ private fun StudyView(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         VerseTitle(verse)
         SegmentedChoice(StudySection.entries.map { s -> Segment(stringResource(s.label), s == section) { onSection(s) } })
-        if (ready.isNotEmpty()) {
+        if (section == StudySection.IRAB) {
+            // I'rab reads either a book's explanation or the verse word by word; the choice is kept.
+            SegmentedChoice(
+                listOf(
+                    Segment(stringResource(R.string.quran_irab_mode_book), !words) { onWords(false) },
+                    Segment(stringResource(R.string.quran_irab_mode_words), words) { onWords(true) },
+                ),
+            )
+        }
+        if (ready.isNotEmpty() && !words) {
             val selected = tabs.indexOf(book).coerceAtLeast(0)
             PrimaryScrollableTabRow(selectedTabIndex = selected, containerColor = Color.Transparent, edgePadding = 0.dp) {
                 tabs.forEachIndexed { i, b ->
@@ -404,7 +434,10 @@ private fun StudyView(
             }
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 460.dp)) {
-            if (book == null) {
+            if (words) {
+                if (packs.ready(StudyBooks.WORDS)) WordByWord(verse, study)
+                else PackList(section, listOf(StudyBooks.WORDS), packs, noneReady = true, intro = R.string.quran_words_missing)
+            } else if (book == null) {
                 PackList(section, missing, packs, noneReady = ready.isEmpty())
             } else {
                 StudyText(verse, study, book, section)
@@ -489,19 +522,19 @@ private fun BoxScope.StudyText(verse: VerseKey, study: VerseStudy, book: StudyBo
 
 /** The books of [section] not on the phone yet, each with its download size and a download button. */
 @Composable
-private fun PackList(section: StudySection, missing: List<StudyBook>, packs: StudyPacks, noneReady: Boolean) {
+private fun PackList(section: StudySection, missing: List<StudyBook>, packs: StudyPacks, noneReady: Boolean, @StringRes intro: Int? = null) {
     val f = LocalDisplayFormatter.current
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
     val skin = LocalSkin.current
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val intro = when {
+        val introText = intro ?: when {
             !noneReady -> R.string.quran_study_more_intro
             section == StudySection.ASBAB -> R.string.quran_asbab_missing
             section == StudySection.AHKAM -> R.string.quran_ahkam_missing
             section == StudySection.IRAB -> R.string.quran_irab_missing
             else -> R.string.quran_study_more_intro
         }
-        Text(stringResource(intro), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(introText), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         missing.forEach { book ->
             val state = packs.states[book.key]
             Row(
