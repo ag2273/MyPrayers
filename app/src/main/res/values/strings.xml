@@ -895,6 +895,11 @@
     <string name="quran_surah_title">سورة %1$s</string>
     <string name="quran_page_number">صفحة %1$s</string>
     <string name="quran_hizb">الحزب %1$s</string>
+    <string name="home_continue_reading">تابع القراءة</string>
+    <string name="home_continue_place">%1$s · صفحة %2$s</string>
+    <string name="home_continue_page">صفحة %1$s</string>
+    <string name="shortcut_continue_reading">تابع القراءة</string>
+    <string name="shortcut_continue_reading_long">تابع قراءة القرآن</string>
     <string name="quran_page_description">صفحة %1$s من المصحف، %2$s</string>
     <string name="about_use_quran_foundation">صفحات مصحف المدينة ونص القرآن</string>
     <string name="about_use_quranpedia">التفسير الميسر (مجمع الملك فهد)</string>

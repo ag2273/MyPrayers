@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.mawaqeet.R
 
 /**
@@ -37,7 +38,18 @@ fun ToolsRow(
     onQibla: () -> Unit,
     onCalendar: (() -> Unit)? = null,
     onMosques: (() -> Unit)? = null,
+    /** «تابع القراءة» (#124): once the reader has opened the Mushaf, the tools become icons beside it, same height. */
+    continueReading: ContinueReading? = null,
 ) {
+    if (continueReading != null) {
+        CardBesideIcons {
+            ContinueCard(continueReading)
+            IconTool(R.string.tool_qibla, R.drawable.ic_compass, onQibla)
+            onCalendar?.let { IconTool(R.string.tool_calendar, R.drawable.ic_calendar, it) }
+            onMosques?.let { IconTool(R.string.tool_mosques, R.drawable.ic_mosque, it) }
+        }
+        return
+    }
     EqualRowOrStack {
         ToolButton(R.string.tool_qibla, R.drawable.ic_compass, onQibla)
         onCalendar?.let { ToolButton(R.string.tool_calendar, R.drawable.ic_calendar, it) }
@@ -130,5 +142,90 @@ private fun ToolButton(@StringRes label: Int, @DrawableRes icon: Int, onClick: (
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
         Text(stringResource(label), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The Last Read Page for «تابع القراءة»: its page, its surah once known, and what opens it. */
+data class ContinueReading(val page: Int, val surah: Int?, val onOpen: () -> Unit)
+
+/**
+ * The first child (the card) takes what the square icon buttons after it leave; when its text would not fit there (a
+ * large system font), the card takes a line of its own and the icons share the line under it.
+ */
+@Composable
+private fun CardBesideIcons(content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val gap = ToolGap.roundToPx()
+        val width = constraints.maxWidth
+        val card = measurables.first()
+        val icons = measurables.drop(1)
+        val iconSide = IconSide.roundToPx()
+        val left = width - icons.size * (iconSide + gap)
+        if (card.maxIntrinsicWidth(Constraints.Infinity) <= left) {
+            val height = maxOf(card.minIntrinsicHeight(left), iconSide)
+            val c = card.measure(Constraints.fixed(left, height))
+            val ps = icons.map { it.measure(Constraints.fixed(iconSide, height)) }
+            layout(width, height) {
+                c.placeRelative(0, 0)
+                ps.forEachIndexed { i, p -> p.placeRelative(left + gap + i * (iconSide + gap), 0) }
+            }
+        } else {
+            val c = card.measure(Constraints.fixedWidth(width))
+            val share = (width - gap * (icons.size - 1)) / icons.size.coerceAtLeast(1)
+            val ps = icons.map { it.measure(Constraints.fixed(share, iconSide)) }
+            layout(width, c.height + gap + iconSide) {
+                c.placeRelative(0, 0)
+                ps.forEachIndexed { i, p -> p.placeRelative(i * (share + gap), c.height + gap) }
+            }
+        }
+    }
+}
+
+private val IconSide = 48.dp
+
+@Composable
+private fun ContinueCard(model: ContinueReading) {
+    val colors = MaterialTheme.colorScheme
+    val skin = app.mawaqeet.ui.theme.LocalSkin.current
+    val f = app.mawaqeet.ui.LocalDisplayFormatter.current
+    val arabic = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar"
+    val place = model.surah?.let {
+        stringResource(R.string.home_continue_place, app.mawaqeet.core.QuranIndex.surahName(it, arabic), f.number(model.page))
+    } ?: stringResource(R.string.home_continue_page, f.number(model.page))
+    // Two short lines in the room the icons leave, even on a 360dp phone: «تابع القراءة» over «البقرة · صفحة ٢٥٥».
+    androidx.compose.foundation.layout.Column(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clip(ToolShape)
+            .background(skin.accentSoft)
+            .border(1.dp, skin.line, ToolShape)
+            .clickable(role = Role.Button, onClick = model.onOpen)
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            stringResource(R.string.home_continue_reading),
+            style = MaterialTheme.typography.labelSmall.copy(lineHeight = 15.sp),
+            color = colors.primary,
+            maxLines = 1,
+        )
+        Text(place, style = MaterialTheme.typography.labelMedium.copy(lineHeight = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), maxLines = 1)
+    }
+}
+
+@Composable
+private fun IconTool(@StringRes label: Int, @DrawableRes icon: Int, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val skin = app.mawaqeet.ui.theme.LocalSkin.current
+    val name = stringResource(label)
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .clip(ToolShape)
+            .background(skin.surface)
+            .border(1.dp, skin.line, ToolShape)
+            .clickable(role = Role.Button, onClickLabel = name, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = name, tint = colors.primary, modifier = Modifier.size(22.dp))
     }
 }

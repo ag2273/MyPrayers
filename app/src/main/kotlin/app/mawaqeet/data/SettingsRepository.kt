@@ -122,6 +122,14 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     /** The Mushaf Page the reader last stayed on (the Last Read Page); page 1 before any reading. */
     val lastReadPage: Flow<Int> = store.data.map { it[LAST_READ_PAGE] ?: 1 }.distinctUntilChanged()
 
+    /** Forgets the Last Read Page, as on a phone where the Mushaf was never opened. */
+    suspend fun clearLastReadPage() {
+        store.edit { it.remove(LAST_READ_PAGE) }
+    }
+
+    /** The Last Read Page, or null before the reader has opened the Mushaf at all («تابع القراءة» waits for it). */
+    val lastReadPageIfAny: Flow<Int?> = store.data.map { it[LAST_READ_PAGE] }.distinctUntilChanged()
+
     suspend fun setLastReadPage(page: Int) {
         store.edit { it[LAST_READ_PAGE] = page }
     }

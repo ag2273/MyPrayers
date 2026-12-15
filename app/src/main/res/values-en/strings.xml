@@ -831,6 +831,11 @@
     <string name="quran_surah_title">Surah %1$s</string>
     <string name="quran_page_number">Page %1$s</string>
     <string name="quran_hizb">Hizb %1$s</string>
+    <string name="home_continue_reading">Continue reading</string>
+    <string name="home_continue_place">%1$s · page %2$s</string>
+    <string name="home_continue_page">Page %1$s</string>
+    <string name="shortcut_continue_reading">Continue reading</string>
+    <string name="shortcut_continue_reading_long">Continue reading the Quran</string>
     <string name="quran_page_description">Page %1$s of the Mushaf, %2$s</string>
     <string name="about_use_quran_foundation">Madinah Mushaf pages and the Quran text</string>
     <string name="about_use_quranpedia">Al-Tafsir al-Muyassar (King Fahd Complex)</string>

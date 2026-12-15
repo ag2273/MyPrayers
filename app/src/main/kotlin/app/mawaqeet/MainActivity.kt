@@ -66,6 +66,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import app.mawaqeet.ui.quran.QuranJump
+import app.mawaqeet.ui.home.ContinueReading
+import app.mawaqeet.quran.ContinueReadingShortcut
 import app.mawaqeet.ui.quran.QuranVerseSheet
 import app.mawaqeet.ui.quran.libraryStudy
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -219,6 +221,7 @@ class MainActivity : AppCompatActivity() {
                         Opens.PRAYER_LOG -> Tab.LOG
                         Opens.ADHKAR -> Tab.ADHKAR
                         Opens.TODAY -> Tab.TODAY
+                        Opens.QURAN -> Tab.QURAN
                     }
                     adhkarToOpen = request.slot
                     openRequest = null
@@ -670,7 +673,11 @@ class MainActivity : AppCompatActivity() {
                                     else -> PagePaper.Beige
                                 },
                                 pageMode = quranDisplay.pageMode,
-                                onPageSettled = { page -> quranPage = page; scope.launch { settingsStore.setLastReadPage(page) } },
+                                onPageSettled = { page ->
+                                    quranPage = page
+                                    scope.launch { settingsStore.setLastReadPage(page) }
+                                    ContinueReadingShortcut.publish(this@MainActivity)
+                                },
                                 onTap = { quranBars = !quranBars; quranJump = quranJump?.copy(verse = null) },
                                 jump = quranJump,
                                 selected = quranSelected,
@@ -738,10 +745,16 @@ class MainActivity : AppCompatActivity() {
                         onOpenFixAlerts = { showFixAlerts = true },
                         onFixAlertsDone = { scope.launch { settingsStore.setFixAlertsDone(true) } },
                         tools = {
+                            val lastRead by settingsStore.lastReadPageIfAny.collectAsState(initial = null)
+                            // The surah of the Last Read Page, once the Mushaf layout is on the phone.
+                            val lastReadSurah by produceState<Int?>(null, lastRead) {
+                                value = lastRead?.let { page -> withContext(Dispatchers.IO) { app.quran.versesOn(page)?.firstOrNull()?.surah } }
+                            }
                             ToolsRow(
                                 onQibla = { showQibla = true },
                                 onCalendar = { showCalendar = true },
                                 onMosques = { NearbyMosques.open(this@MainActivity) },
+                                continueReading = lastRead?.let { page -> ContinueReading(page, lastReadSurah) { tab = Tab.QURAN } },
                             )
                         },
                         onOpenCalendar = { showCalendar = true },
@@ -775,7 +788,10 @@ class MainActivity : AppCompatActivity() {
     enum class Opens {
         TODAY,
         PRAYER_LOG,
-        ADHKAR;
+        ADHKAR,
+
+        /** The Quran tab, on the Last Read Page (the launcher's «تابع القراءة» shortcut). */
+        QURAN;
 
         companion object {
             fun from(intent: Intent?): Opens? = intent?.getStringExtra(EXTRA_OPENS)?.let { name -> entries.firstOrNull { it.name == name } }
