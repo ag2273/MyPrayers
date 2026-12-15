@@ -115,6 +115,16 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <!-- Prayer Silence's ringer changes on Android 17, which ignores them from the background (SilenceService.kt). -->
+        <!-- Recitation (#126): media session for background playback, the notification and the lock screen. -->
+        <service
+            android:name=".quran.RecitationService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".alerts.SilenceService"
             android:directBootAware="true"

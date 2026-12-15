@@ -1,5 +1,12 @@
 package app.mawaqeet.data
 
+import app.mawaqeet.core.PageMode
+import app.mawaqeet.core.PaperColour
+import app.mawaqeet.core.QuranNight
+import app.mawaqeet.core.Reciter
+import app.mawaqeet.core.Reciters
+import app.mawaqeet.core.StudyBooks
+import app.mawaqeet.core.QuranDisplay
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -112,6 +119,67 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setTasbeehHand(hand: TasbeehHand) {
         store.edit { it[TASBEEH_HAND] = hand.name }
+    }
+
+    /** The Mushaf Page the reader last stayed on (the Last Read Page); page 1 before any reading. */
+    val lastReadPage: Flow<Int> = store.data.map { it[LAST_READ_PAGE] ?: 1 }.distinctUntilChanged()
+
+    /** Forgets the Last Read Page, as on a phone where the Mushaf was never opened. */
+    suspend fun clearLastReadPage() {
+        store.edit { it.remove(LAST_READ_PAGE) }
+    }
+
+    /** The Last Read Page, or null before the reader has opened the Mushaf at all («تابع القراءة» waits for it). */
+    val lastReadPageIfAny: Flow<Int?> = store.data.map { it[LAST_READ_PAGE] }.distinctUntilChanged()
+
+    suspend fun setLastReadPage(page: Int) {
+        store.edit { it[LAST_READ_PAGE] = page }
+    }
+
+    /** How Mushaf Pages look: one or two at a time, the paper, and the Quran's own night mode. */
+    val quranDisplay: Flow<QuranDisplay> = store.data.map {
+        QuranDisplay(
+            it[QURAN_PAGE_MODE].toEnum(PageMode.AUTO),
+            it[QURAN_PAPER].toEnum(PaperColour.BEIGE),
+            it[QURAN_NIGHT].toEnum(QuranNight.FOLLOW_APP),
+            it[QURAN_TAFSIR] ?: StudyBooks.MUYASSAR.id,
+            it[QURAN_TEXT_MODE] ?: false,
+            (it[QURAN_TEXT_SIZE] ?: 1).coerceIn(QuranDisplay.TEXT_SIZES.indices),
+            it[QURAN_IRAB_WORDS] ?: false,
+            Reciters.byKey(it[QURAN_RECITER]),
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setQuranPageMode(mode: PageMode) {
+        store.edit { it[QURAN_PAGE_MODE] = mode.name }
+    }
+
+    suspend fun setQuranPaper(paper: PaperColour) {
+        store.edit { it[QURAN_PAPER] = paper.name }
+    }
+
+    suspend fun setQuranNight(night: QuranNight) {
+        store.edit { it[QURAN_NIGHT] = night.name }
+    }
+
+    suspend fun setQuranDefaultTafsir(book: Int) {
+        store.edit { it[QURAN_TAFSIR] = book }
+    }
+
+    suspend fun setQuranTextMode(on: Boolean) {
+        store.edit { it[QURAN_TEXT_MODE] = on }
+    }
+
+    suspend fun setQuranReciter(reciter: Reciter) {
+        store.edit { it[QURAN_RECITER] = reciter.key }
+    }
+
+    suspend fun setQuranIrabWords(on: Boolean) {
+        store.edit { it[QURAN_IRAB_WORDS] = on }
+    }
+
+    suspend fun setQuranTextSize(step: Int) {
+        store.edit { it[QURAN_TEXT_SIZE] = step.coerceIn(QuranDisplay.TEXT_SIZES.indices) }
     }
 
     /** The Misbaha (1.5): whether the beads click as they land. On by default; the phone's silent mode mutes it anyway. */
@@ -625,6 +693,15 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         private val METHOD = stringPreferencesKey("calculation_method")
         private val ASR = stringPreferencesKey("asr_convention")
         private val HIJRI_OFFSET = intPreferencesKey("hijri_offset_days")
+        private val LAST_READ_PAGE = intPreferencesKey("quran_last_read_page")
+        private val QURAN_PAGE_MODE = stringPreferencesKey("quran_page_mode")
+        private val QURAN_PAPER = stringPreferencesKey("quran_paper")
+        private val QURAN_NIGHT = stringPreferencesKey("quran_night")
+        private val QURAN_TAFSIR = intPreferencesKey("quran_default_tafsir")
+        private val QURAN_TEXT_MODE = booleanPreferencesKey("quran_text_mode")
+        private val QURAN_TEXT_SIZE = intPreferencesKey("quran_text_size")
+        private val QURAN_IRAB_WORDS = booleanPreferencesKey("quran_irab_words")
+        private val QURAN_RECITER = stringPreferencesKey("quran_reciter")
         private val HIGH_LATITUDE_RULE = stringPreferencesKey("high_latitude_rule")
         private val DIGITS = stringPreferencesKey("digit_style")
         private val THEME_MODE = stringPreferencesKey("theme_mode")

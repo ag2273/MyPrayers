@@ -11,6 +11,11 @@ import app.mawaqeet.audio.AdhkarAudio
 import app.mawaqeet.audio.HttpFetcher
 import app.mawaqeet.audio.KeystoreDeviceCipher
 import app.mawaqeet.core.AdhkarAudioPack
+import app.mawaqeet.core.QuranLibrary
+import app.mawaqeet.quran.FileQuranFiles
+import app.mawaqeet.quran.QuranFoundationRemote
+import app.mawaqeet.quran.QuranDownloads
+import app.mawaqeet.core.QuranRemote
 import app.mawaqeet.core.AdhkarCatalog
 import app.mawaqeet.core.CityDirectory
 import app.mawaqeet.core.Location
@@ -18,6 +23,7 @@ import app.mawaqeet.data.BackupFiles
 import app.mawaqeet.data.LocationUpdater
 import app.mawaqeet.data.PrayerLogDatabase
 import app.mawaqeet.data.RoomAdhkarRepository
+import app.mawaqeet.data.RoomVerseAnnotations
 import app.mawaqeet.data.RoomPrayerLogRepository
 import app.mawaqeet.data.SettingsRepository
 import app.mawaqeet.widget.Widgets
@@ -44,6 +50,9 @@ class MawaqeetApplication : Application() {
     /** The one Adhkar repository in the process (same database file as the Prayer Log, same backup rules). */
     val adhkar: RoomAdhkarRepository by lazy { RoomAdhkarRepository(database) }
 
+    /** The reader's highlights, bookmarks and notes in the Mushaf (#122). */
+    val verseAnnotations: RoomVerseAnnotations by lazy { RoomVerseAnnotations(database, Clock.systemUTC()) }
+
     /** The bundled adhkar (asset `adhkar.tsv`). Small, but first touch it off the main thread. */
     val adhkarCatalog: AdhkarCatalog by lazy { assets.open(ADHKAR_ASSET).use(AdhkarCatalog::read) }
 
@@ -56,6 +65,28 @@ class MawaqeetApplication : Application() {
             AdhkarAudio(this, assets.open(ADHKAR_AUDIO_ASSET).use(AdhkarAudioPack::read), key, KeystoreDeviceCipher(), HttpFetcher)
         }
     }
+
+    /** The Quran's files on this phone: downloaded content, kept out of backups (it can be downloaded again). */
+    val quranFiles: FileQuranFiles by lazy { FileQuranFiles(java.io.File(noBackupFilesDir, "quran")) }
+
+    /** The Madinah Mushaf on this phone (see [QuranLibrary]), kept in [quranFiles]. */
+    val quran: QuranLibrary by lazy { QuranLibrary(quranRemoteOverride ?: QuranFoundationRemote(), quranFiles) }
+
+    /** The whole-Mushaf download (Settings → «تنزيلات القرآن», and the offer on first opening the Quran tab). */
+    val quranDownloads: QuranDownloads by lazy { QuranDownloads(this, quran, appScope) }
+
+    /** Recitation (#126): the player on the main thread, shared by the reader and the media notification. */
+    val recitation: app.mawaqeet.quran.Recitation by lazy {
+        app.mawaqeet.quran.Recitation(this, quran, kotlinx.coroutines.MainScope(), inBackground = { recitationInBackground })
+    }
+
+    /** Off in tests: Robolectric can't host the media session service. */
+    @Volatile
+    var recitationInBackground = true
+
+    /** Set before first use (tests) to stand in for Quran Foundation. */
+    @Volatile
+    var quranRemoteOverride: QuranRemote? = null
 
     /** Set before first use (tests) to stand in for the real [adhkarAudio]. */
     @Volatile
@@ -80,7 +111,7 @@ class MawaqeetApplication : Application() {
      * lose their permission, and the alerts and every widget follow the restored settings and records at once.
      */
     val backup: BackupFiles by lazy {
-        BackupFiles(settings, prayerLog, adhkar, database, Clock.systemUTC()) { released ->
+        BackupFiles(settings, prayerLog, adhkar, verseAnnotations, database, Clock.systemUTC()) { released ->
             CustomAdhanFiles.release(this, released)
             AlertRescheduler.reschedule(this)
             Widgets.refreshAll(this)

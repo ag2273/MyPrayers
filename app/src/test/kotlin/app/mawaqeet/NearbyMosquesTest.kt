@@ -37,7 +37,7 @@ class NearbyMosquesTest {
     @Test
     @Config(qualifiers = "ar")
     fun `the Mosques tool on Today opens the maps app on a search for mosques in Arabic`() {
-        compose.onNode(hasText("المساجد") and hasClickAction()).performClick()
+        compose.onNode((hasText("المساجد") or androidx.compose.ui.test.hasContentDescription("المساجد")) and hasClickAction()).performClick()
 
         val intent = startedActivity()
         assertEquals(Intent.ACTION_VIEW, intent.action)
@@ -48,7 +48,7 @@ class NearbyMosquesTest {
     @Test
     @Config(qualifiers = "ar")
     fun `nearby mosques on the Qibla screen opens the same maps search`() {
-        compose.onNode(hasText("القبلة") and hasClickAction()).performClick()
+        compose.onNode((hasText("القبلة") or androidx.compose.ui.test.hasContentDescription("القبلة")) and hasClickAction()).performClick()
         compose.onNodeWithText("المساجد القريبة").performScrollTo().performClick()
 
         assertEquals("geo:0,0?q=%D9%85%D8%B3%D8%AC%D8%AF", startedActivity().dataString)
@@ -57,7 +57,7 @@ class NearbyMosquesTest {
     @Test
     @Config(qualifiers = "en")
     fun `in English the maps search is for mosque`() {
-        compose.onNode(hasText("Mosques") and hasClickAction()).performClick()
+        compose.onNode((hasText("Mosques") or androidx.compose.ui.test.hasContentDescription("Mosques")) and hasClickAction()).performClick()
 
         assertEquals("geo:0,0?q=mosque", startedActivity().dataString)
     }
@@ -67,7 +67,7 @@ class NearbyMosquesTest {
     fun `with no maps app a short message shows instead of a crash`() {
         shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).checkActivities(true)
 
-        compose.onNode(hasText("المساجد") and hasClickAction()).performClick()
+        compose.onNode((hasText("المساجد") or androidx.compose.ui.test.hasContentDescription("المساجد")) and hasClickAction()).performClick()
 
         assertEquals("لا يوجد تطبيق خرائط على هذا الهاتف", ShadowToast.getTextOfLatestToast())
         // Today is showing: its hero.

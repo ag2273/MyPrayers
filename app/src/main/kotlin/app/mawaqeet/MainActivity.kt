@@ -57,6 +57,41 @@ import app.mawaqeet.ui.components.MainScaffold
 import app.mawaqeet.ui.components.Tab
 import app.mawaqeet.ui.home.HomeScreen
 import app.mawaqeet.ui.home.ToolsRow
+import app.mawaqeet.ui.quran.PagePaper
+import app.mawaqeet.core.PaperColour
+import app.mawaqeet.core.QuranDisplay
+import app.mawaqeet.ui.quran.QuranDownloadOffer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
+import app.mawaqeet.ui.quran.QuranJump
+import app.mawaqeet.core.VerseKey
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.mawaqeet.ui.quran.QuranRecitationBar
+import app.mawaqeet.ui.quran.QuranRepeatSheet
+import app.mawaqeet.core.Reciters
+import app.mawaqeet.quran.QuranDownloads
+import app.mawaqeet.ui.quran.QuranReciterSheet
+import app.mawaqeet.ui.quran.ReciterChoices
+import app.mawaqeet.ui.home.ContinueReading
+import app.mawaqeet.quran.ContinueReadingShortcut
+import app.mawaqeet.ui.quran.QuranVerseSheet
+import app.mawaqeet.ui.quran.libraryStudy
+import app.mawaqeet.ui.quran.StudyPacks
+import app.mawaqeet.ui.quran.QuranMarksScreen
+import app.mawaqeet.ui.quran.libraryMarks
+import app.mawaqeet.ui.quran.QuranTextMode
+import app.mawaqeet.ui.quran.libraryTextPages
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import app.mawaqeet.ui.quran.QuranPages
+import app.mawaqeet.ui.quran.QuranToolsBar
+import app.mawaqeet.ui.quran.quranPlaceTitle
+import app.mawaqeet.ui.quran.QuranIndexScreen
+import app.mawaqeet.ui.quran.QuranSearchScreen
+import app.mawaqeet.ui.quran.libraryFinder
+import app.mawaqeet.ui.quran.QuranScreen
 import app.mawaqeet.mosques.NearbyMosques
 import app.mawaqeet.qibla.SensorHeadings
 import app.mawaqeet.ui.qibla.QiblaScreen
@@ -169,6 +204,14 @@ class MainActivity : AppCompatActivity() {
                 val adhkarCatalog by produceState<AdhkarCatalog?>(null) { value = withContext(Dispatchers.IO) { app.adhkarCatalog } }
                 val adhkar = remember(core, adhkarCatalog) { adhkarCatalog?.let { Adhkar(it, core, app.adhkar) } }
                 var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+                // The Quran tab opens with the page filling the screen; a tap on the page shows the tab bar, the next hides it.
+                var quranBars by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(tab) { if (tab == Tab.QURAN) quranBars = false }
+                // The Quran tab's index or search, when open ("index" / "search"), and where they last sent the reader.
+                var quranPanel by rememberSaveable { mutableStateOf<String?>(null) }
+                var quranJump by remember { mutableStateOf<QuranJump?>(null) }
+                // The verse a long press chose: its sheet is open while it is set.
+                var quranSelected by remember { mutableStateOf<app.mawaqeet.core.VerseKey?>(null) }
                 // The open Settings page, over the tabs (no bottom bar); null shows the tabs.
                 var settingsRoute by rememberSaveable { mutableStateOf<SettingsRoute?>(null) }
                 var showLocation by rememberSaveable { mutableStateOf(false) }
@@ -192,6 +235,7 @@ class MainActivity : AppCompatActivity() {
                         Opens.PRAYER_LOG -> Tab.LOG
                         Opens.ADHKAR -> Tab.ADHKAR
                         Opens.TODAY -> Tab.TODAY
+                        Opens.QURAN -> Tab.QURAN
                     }
                     adhkarToOpen = request.slot
                     openRequest = null
@@ -614,8 +658,192 @@ class MainActivity : AppCompatActivity() {
                         dark = dark,
                         onToggleTheme = { settingsActions.setThemeMode(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) },
                     )
-                    MainScaffold(tab, onSelect = { tab = it }, topBar = topBar) {
+                    MainScaffold(
+                        tab,
+                        onSelect = { tab = it },
+                        topBar = if (tab == Tab.QURAN) null else topBar,
+                        showTabBar = tab != Tab.QURAN || (quranBars && quranPanel == null),
+                    ) {
                     when (tab) {
+                    Tab.QURAN -> {
+                        // The reader opens on the Last Read Page, so it waits for it before laying out the pages.
+                        val startPage by produceState<Int?>(null) { value = settingsStore.lastReadPage.first() }
+                        val quranDisplay by settingsStore.quranDisplay.collectAsState(initial = QuranDisplay())
+                        var quranPage by remember { mutableIntStateOf(0) }
+                        val finder = remember { libraryFinder(app.quran) }
+                        // The surah and juz of each page for the tools bar; fetched once the layout is on the phone.
+                        val quranPages by produceState<QuranPages?>(null, quranBars, quranPanel) {
+                            if (value == null) value = withContext(Dispatchers.IO) { if (app.quran.hasLayout) runCatching { finder.pages() }.getOrNull() else null }
+                        }
+                        startPage?.let { start ->
+                            Box(Modifier.fillMaxSize()) {
+                            val annotationMap by app.verseAnnotations.annotations.collectAsState()
+                            LaunchedEffect(Unit) { withContext(Dispatchers.IO) { app.verseAnnotations.load() } }
+                            val highlights = remember(annotationMap) {
+                                annotationMap.orEmpty().mapNotNull { (verse, a) -> a.colour?.let { verse to it } }.toMap()
+                            }
+                            val quranPaper = when {
+                                quranDisplay.night.night(dark) -> PagePaper.Night
+                                quranDisplay.paper == PaperColour.WHITE -> PagePaper.White
+                                else -> PagePaper.Beige
+                            }
+                            val settle: (Int) -> Unit = { page ->
+                                quranPage = page
+                                scope.launch { settingsStore.setLastReadPage(page) }
+                                ContinueReadingShortcut.publish(this@MainActivity)
+                            }
+                            // Switching between pages and text opens the other on the page the reader is on.
+                            val openAt = quranPage.takeIf { it > 0 } ?: start
+                            // Recitation (#126): its verse is marked, and the reader turns to its page as it goes.
+                            val recitation by app.recitation.state.collectAsState()
+                            var quranRepeat by rememberSaveable { mutableStateOf(false) }
+                            var quranReciters by rememberSaveable { mutableStateOf(false) }
+                            val recitingVerse = recitation.verse.takeIf { recitation.active }
+                            // During a surah's basmala there is no verse yet: follow its first verse's page.
+                            val follow = recitingVerse ?: recitation.surah?.takeIf { recitation.active }?.let { VerseKey(it, 1) }
+                            LaunchedEffect(follow) {
+                                if (follow == null) return@LaunchedEffect
+                                val page = withContext(Dispatchers.IO) { app.quran.pageOf(follow) } ?: return@LaunchedEffect
+                                if (page != quranPage) quranJump = QuranJump(page)
+                            }
+                            if (quranDisplay.textMode) {
+                                QuranTextMode(
+                                    pages = remember { libraryTextPages(app.quran) },
+                                    startPage = openAt,
+                                    paper = quranPaper,
+                                    sizeStep = quranDisplay.textSize,
+                                    onSizeStep = { step -> scope.launch { settingsStore.setQuranTextSize(step) } },
+                                    onPageSettled = settle,
+                                    onPagesMode = { scope.launch { settingsStore.setQuranTextMode(false) } },
+                                    onTap = { quranBars = !quranBars },
+                                    selected = quranSelected,
+                                    reciting = recitingVerse,
+                                    highlights = highlights,
+                                    onVerseLongPress = { quranSelected = it; quranBars = false },
+                                    jump = quranJump,
+                                    place = quranPages,
+                                    modifier = if (quranPanel != null) Modifier.clearAndSetSemantics {} else Modifier,
+                                )
+                            } else {
+                            QuranScreen(
+                                highlights = highlights,
+                                source = { app.quran.page(it) },
+                                fonts = { app.quranFiles.file(it) },
+                                startPage = openAt,
+                                paper = quranPaper,
+                                pageMode = quranDisplay.pageMode,
+                                onPageSettled = settle,
+                                onTap = { quranBars = !quranBars; quranJump = quranJump?.copy(verse = null) },
+                                jump = quranJump,
+                                selected = quranSelected,
+                                reciting = recitingVerse,
+                                onVerseLongPress = { quranSelected = it; quranBars = false },
+                                // Under the index or search the page is hidden from screen readers.
+                                modifier = if (quranPanel != null) Modifier.clearAndSetSemantics {} else Modifier,
+                            )
+                            }
+                            if (quranBars && quranPanel == null && !quranDisplay.textMode) {
+                                QuranToolsBar(
+                                    title = quranPlaceTitle(quranPage.takeIf { it > 0 } ?: start, quranPages),
+                                    onIndex = { quranPanel = "index" },
+                                    onSearch = { quranPanel = "search" },
+                                    onMarks = { quranPanel = "marks" },
+                                    onTextMode = { quranBars = false; scope.launch { settingsStore.setQuranTextMode(true) } },
+                                    onRecite = {
+                                        val page = quranPage.takeIf { it > 0 } ?: start
+                                        scope.launch {
+                                            val first = withContext(Dispatchers.IO) { app.quran.versesOn(page)?.firstOrNull() }
+                                            if (first != null) app.recitation.play(first, quranDisplay.reciter)
+                                        }
+                                        quranBars = false
+                                    },
+                                )
+                            }
+                            if (recitation.active && quranPanel == null) {
+                                QuranRecitationBar(
+                                    recitation,
+                                    onToggle = app.recitation::toggle,
+                                    onNext = app.recitation::next,
+                                    onPrevious = app.recitation::previous,
+                                    onStop = app.recitation::stop,
+                                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                                    onReciters = { quranReciters = true },
+                                    onRepeat = { quranRepeat = true },
+                                )
+                            }
+                            val recitedSurah = recitation.surah
+                            if (quranReciters && recitation.active && recitedSurah != null) {
+                                // Each reciter's size for this surah, asked for once the sheet opens (#128).
+                                val sizes by produceState(Reciters.all.associateWith { null as Long? }, recitedSurah) {
+                                    Reciters.all.forEach { r ->
+                                        val size = withContext(Dispatchers.IO) {
+                                            runCatching { app.quran.chapterAudio(r, recitedSurah).downloadBytes }.getOrNull()
+                                        }
+                                        value = value + (r to size)
+                                    }
+                                }
+                                val recordings by app.quranDownloads.recordings.collectAsState()
+                                val recordingDownloads by app.quranDownloads.recordingDownloads.collectAsState()
+                                val downloadPrefs by app.quranDownloads.prefs.collectAsState()
+                                QuranReciterSheet(
+                                    ReciterChoices(
+                                        surah = recitedSurah,
+                                        chosen = recitation.reciter,
+                                        sizes = sizes,
+                                        onPhone = recordings.filter { it.surah == recitedSurah }.map { it.reciter }.toSet(),
+                                        downloads = Reciters.all.mapNotNull { r ->
+                                            recordingDownloads[QuranDownloads.recordingKey(r, recitedSurah)]?.let { r to it }
+                                        }.toMap(),
+                                        wifiOnly = downloadPrefs.wifiOnly,
+                                    ),
+                                    onPick = { r -> quranReciters = false; app.recitation.switchReciter(r) },
+                                    onDownload = { r -> app.quranDownloads.startRecording(r, recitedSurah) },
+                                    onStop = { r -> app.quranDownloads.stopRecording(r, recitedSurah) },
+                                    onDismiss = { quranReciters = false },
+                                )
+                            }
+                            val repeatAt = recitation.verse ?: recitation.surah?.let { VerseKey(it, 1) }
+                            if (quranRepeat && recitation.active && repeatAt != null) {
+                                QuranRepeatSheet(
+                                    verse = repeatAt,
+                                    active = recitation.repeat,
+                                    onStart = { range -> quranRepeat = false; app.recitation.repeat(range) },
+                                    onEnd = { quranRepeat = false; app.recitation.endRepeat() },
+                                    onDismiss = { quranRepeat = false },
+                                )
+                            }
+                            val open: (QuranJump) -> Unit = { j -> quranJump = j; quranPanel = null; quranBars = false }
+                            quranSelected?.let { verse ->
+                                val study = remember { libraryStudy(app.quran) }
+                                val packStates by app.quranDownloads.packs.collectAsState()
+                                val downloadPrefs by app.quranDownloads.prefs.collectAsState()
+                                val withdrawnBooks by app.quranDownloads.withdrawn.collectAsState()
+                                QuranVerseSheet(
+                                    verse, study, quranDisplay.defaultTafsir,
+                                    packs = StudyPacks(packStates, downloadPrefs.wifiOnly, app.quranDownloads::startPack, withdrawnBooks),
+                                    annotation = annotationMap?.get(verse),
+                                    onAnnotate = { change -> scope.launch(Dispatchers.IO) { app.verseAnnotations.edit(verse, change) } },
+                                    onVerse = { quranSelected = it },
+                                    onDismiss = { quranSelected = null },
+                                    irabWords = quranDisplay.irabWords,
+                                    onIrabWords = { on -> scope.launch { settingsStore.setQuranIrabWords(on) } },
+                                    onRecite = { from -> quranSelected = null; app.recitation.play(from, quranDisplay.reciter) },
+                                )
+                            }
+                            when (quranPanel) {
+                                "index" -> QuranIndexScreen(finder, onOpen = open, onClose = { quranPanel = null })
+                                "search" -> QuranSearchScreen(finder, onOpen = open, onClose = { quranPanel = null })
+                                "marks" -> QuranMarksScreen(
+                                    annotationMap.orEmpty().values.toList(),
+                                    remember { libraryMarks(app.quran) },
+                                    onOpen = open,
+                                    onClose = { quranPanel = null },
+                                )
+                            }
+                            }
+                        }
+                        QuranDownloadOffer(app.quranDownloads)
+                    }
                     Tab.SETTINGS -> {
                     SettingsHub(
                         current,
@@ -652,10 +880,16 @@ class MainActivity : AppCompatActivity() {
                         onOpenFixAlerts = { showFixAlerts = true },
                         onFixAlertsDone = { scope.launch { settingsStore.setFixAlertsDone(true) } },
                         tools = {
+                            val lastRead by settingsStore.lastReadPageIfAny.collectAsState(initial = null)
+                            // The surah of the Last Read Page, once the Mushaf layout is on the phone.
+                            val lastReadSurah by produceState<Int?>(null, lastRead) {
+                                value = lastRead?.let { page -> withContext(Dispatchers.IO) { app.quran.versesOn(page)?.firstOrNull()?.surah } }
+                            }
                             ToolsRow(
                                 onQibla = { showQibla = true },
                                 onCalendar = { showCalendar = true },
                                 onMosques = { NearbyMosques.open(this@MainActivity) },
+                                continueReading = lastRead?.let { page -> ContinueReading(page, lastReadSurah) { tab = Tab.QURAN } },
                             )
                         },
                         onOpenCalendar = { showCalendar = true },
@@ -689,7 +923,10 @@ class MainActivity : AppCompatActivity() {
     enum class Opens {
         TODAY,
         PRAYER_LOG,
-        ADHKAR;
+        ADHKAR,
+
+        /** The Quran tab, on the Last Read Page (the launcher's «تابع القراءة» shortcut). */
+        QURAN;
 
         companion object {
             fun from(intent: Intent?): Opens? = intent?.getStringExtra(EXTRA_OPENS)?.let { name -> entries.firstOrNull { it.name == name } }

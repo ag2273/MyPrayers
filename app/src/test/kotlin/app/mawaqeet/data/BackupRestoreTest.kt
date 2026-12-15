@@ -27,6 +27,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
+import app.mawaqeet.core.HighlightColour
+import app.mawaqeet.core.VerseKey
 import java.io.File
 import java.io.IOException
 import java.time.Clock
@@ -48,6 +50,8 @@ class BackupRestoreTest {
     private lateinit var settings: SettingsRepository
     private lateinit var log: RoomPrayerLogRepository
     private lateinit var adhkar: RoomAdhkarRepository
+    private lateinit var annotations: RoomVerseAnnotations
+    private var now = Instant.parse("2026-12-03T00:00:00Z")
     private lateinit var backup: BackupFiles
 
     /** What the app does after a restore: here, only counted (and the Custom Adhan files it let go). */
@@ -63,7 +67,12 @@ class BackupRestoreTest {
         settings = SettingsRepository(PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "settings.preferences_pb") })
         log = RoomPrayerLogRepository(db)
         adhkar = RoomAdhkarRepository(db)
-        backup = BackupFiles(settings, log, adhkar, db, Clock.fixed(exportedAt, ZoneOffset.UTC)) { released -> afterRestore += released }
+        annotations = RoomVerseAnnotations(db, object : Clock() {
+            override fun getZone() = ZoneOffset.UTC
+            override fun withZone(zone: ZoneId?) = this
+            override fun instant() = now
+        })
+        backup = BackupFiles(settings, log, adhkar, annotations, db, Clock.fixed(exportedAt, ZoneOffset.UTC)) { released -> afterRestore += released }
     }
 
     @After
@@ -209,5 +218,33 @@ class BackupRestoreTest {
         assertEquals(RestoreOutcome.Unreadable, runBlocking { backup.restore { throw IOException("gone") } })
         assertEquals(RestoreOutcome.Unreadable, runBlocking { backup.restore { null } })
         assertUntouched()
+    }
+
+    @Test
+    fun `verse annotations round-trip through a Backup File and merge with the phone's, newer edit winning`() {
+        io {
+            annotations.edit(VerseKey(2, 255)) { it.copy(bookmarked = true) }
+            annotations.edit(VerseKey(18, 10)) { it.copy(colour = HighlightColour.ROSE, note = "on the phone") }
+        }
+        val out = java.io.ByteArrayOutputStream()
+        assertTrue(runBlocking { backup.export { out } })
+        val exported = out.toString(Charsets.UTF_8.name())
+
+        // A later edit on this phone, and one verse the file never had, both survive restoring the older file.
+        now = Instant.parse("2026-12-05T00:00:00Z")
+        io {
+            annotations.edit(VerseKey(18, 10)) { it.copy(note = "edited after the export") }
+            annotations.edit(VerseKey(2, 255)) { it.copy(bookmarked = false) }
+            annotations.edit(VerseKey(1, 1)) { it.copy(colour = HighlightColour.AMBER) }
+        }
+        assertEquals(RestoreOutcome.Restored(usesAlertPermissions = false), restore(exported))
+
+        val kept = read { annotations.all() }.associateBy { it.verse }
+        assertEquals(setOf(VerseKey(1, 1), VerseKey(2, 255), VerseKey(18, 10)), kept.keys)
+        assertEquals("edited after the export", kept.getValue(VerseKey(18, 10)).note)
+        assertEquals(HighlightColour.ROSE, kept.getValue(VerseKey(18, 10)).colour)
+        // Removed on the phone after the export, so the file brings the bookmark back (a restore never deletes).
+        assertTrue(kept.getValue(VerseKey(2, 255)).bookmarked)
+        assertEquals(kept, annotations.annotations.value)
     }
 }

@@ -56,6 +56,8 @@ data class BackupSnapshot(
     val settings: Map<String, SettingValue>,
     val prayerLog: PrayerLogBackup,
     val adhkarRecord: AdhkarRecordBackup,
+    /** The reader's highlights, bookmarks and notes in the Mushaf (#122). */
+    val quranAnnotations: List<VerseAnnotation> = emptyList(),
 )
 
 /** What [Backup.restore] made of a Backup File. */
@@ -88,14 +90,18 @@ sealed interface RestoreResult {
  *   "adhkarRecord": {
  *     "firstUse": "2026-10-01" | null,
  *     "completed": { "2026-11-08": ["after-prayer:FAJR", "morning"], … }
- *   }
+ *   },
+ *   "quranAnnotations": [
+ *     { "verse": "2:255", "colour": "AMBER" | null, "bookmark": true, "note": "…" | null, "editedAt": "2026-12-15T09:00:00Z" }, …
+ *   ]
  * }
  * ```
  *
  * Dates are ISO Prayer Days, Prayers their enum names; keys, days and set members are sorted, so the same data
  * always gives the same file. A whole number in `settings` is a [SettingValue.Whole], one written with a decimal
  * point or exponent a [SettingValue.Decimal]. A change readers of this version cannot ignore bumps [VERSION];
- * fields added within a version are ignored by its readers.
+ * fields added within a version are ignored by its readers (`quranAnnotations` came this way: a file without it
+ * holds none).
  */
 object Backup {
     const val FORMAT = "mawaqeet-backup"
@@ -126,6 +132,7 @@ object Backup {
                 "settings" to JsonObject(snapshot.settings.toSortedMap().mapValues { (_, value) -> value.toJson() }),
                 "prayerLog" to snapshot.prayerLog.toJson(),
                 "adhkarRecord" to snapshot.adhkarRecord.toJson(),
+                "quranAnnotations" to JsonArray(snapshot.quranAnnotations.filterNot { it.isEmpty }.sortedBy { it.verse }.map { it.toJson() }),
             ),
         )
         return json.encodeToString(JsonElement.serializer(), document).toByteArray(Charsets.UTF_8)
@@ -160,6 +167,7 @@ object Backup {
             firstUse = earlier(file.adhkarRecord.firstUse, phone.adhkarRecord.firstUse),
             completed = union(file.adhkarRecord.completed, phone.adhkarRecord.completed),
         ),
+        quranAnnotations = VerseAnnotations.merge(file.quranAnnotations, phone.quranAnnotations),
     )
 
     /**
@@ -206,8 +214,28 @@ object Backup {
                 firstUse = adhkar["firstUse"].dateOrNull(),
                 completed = adhkar["completed"].days { it },
             ),
+            quranAnnotations = (root["quranAnnotations"] as? JsonArray).orEmpty().map { element ->
+                val a = element.obj()
+                VerseAnnotation(
+                    verse = requireNotNull(VerseAnnotations.parseVerse(a["verse"].text())) { "no such verse" },
+                    colour = a["colour"].let { if (it == null || it is JsonNull) null else HighlightColour.valueOf(it.text()) },
+                    bookmarked = (a["bookmark"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                    note = a["note"].let { if (it == null || it is JsonNull) null else it.text() },
+                    editedAt = Instant.parse(a["editedAt"].text()),
+                )
+            },
         )
     }
+
+    private fun VerseAnnotation.toJson() = JsonObject(
+        linkedMapOf(
+            "verse" to JsonPrimitive(verse.toString()),
+            "colour" to (colour?.let { JsonPrimitive(it.name) } ?: JsonNull),
+            "bookmark" to JsonPrimitive(bookmarked),
+            "note" to (note?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull),
+            "editedAt" to JsonPrimitive(editedAt.toString()),
+        ),
+    )
 
     private fun JsonElement?.obj(): JsonObject = requireNotNull(this as? JsonObject) { "expected an object" }
 

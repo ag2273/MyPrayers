@@ -27,7 +27,7 @@ class QiblaOpensTest {
     @Test
     @Config(qualifiers = "ar")
     fun `the Qibla tool on Today opens the Qibla screen and back returns to Today`() {
-        compose.onNode(hasText("القبلة") and hasClickAction()).performClick()
+        compose.onNode((hasText("القبلة") or androidx.compose.ui.test.hasContentDescription("القبلة")) and hasClickAction()).performClick()
 
         // Robolectric's phone has no compass, and the tests' DataStore has no location: one of the two cards shows.
         compose.waitUntil(5_000) {

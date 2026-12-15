@@ -141,7 +141,7 @@ Recordings of the adhkar, read aloud, that the user can listen to in an Adhkar S
 _Avoid_: Adhkar sounds, voice pack, TTS
 
 **Backup File**:
-One JSON file «mawaqeet-backup-YYYY-MM-DD.json» the user exports from Settings → Backup «النسخة الاحتياطية» and saves wherever they choose with the system file picker. It holds every setting (alerts, reminders, display, widgets), the location and Calculation Method, the Prayer Log (with its first-use date and past places) and the Adhkar Record (with its first-use date); never Custom Adhan files, which the user picks again. Restoring one replaces every setting with the file's and merges its records with the phone's: anything marked on either side stays marked. It is made only when the user asks and the app never sends it anywhere. It is not Android's cloud backup or a device-to-device transfer, which follow the backup rules.
+One JSON file «mawaqeet-backup-YYYY-MM-DD.json» the user exports from Settings → Backup «النسخة الاحتياطية» and saves wherever they choose with the system file picker. It holds every setting (alerts, reminders, display, widgets), the location and Calculation Method, the Prayer Log (with its first-use date and past places), the Adhkar Record (with its first-use date) and the Verse Annotations; never Custom Adhan files, which the user picks again. Restoring one replaces every setting with the file's and merges its records with the phone's: anything marked on either side stays marked, and for a verse annotated on both sides the newer edit wins. It is made only when the user asks and the app never sends it anywhere. It is not Android's cloud backup or a device-to-device transfer, which follow the backup rules.
 _Avoid_: Backup (alone, for the file), export, archive, sync
 
 **Clock Widget**:
@@ -175,3 +175,31 @@ _Avoid_: Voluntary fast (in code), nafl fast, optional fast
 **Forbidden Fast Day**:
 A day on which fasting is forbidden: Eid al-Fitr, Eid al-Adha and the three days of Tashreeq (1 Shawwal, 10–13 Dhu al-Hijjah). It is never a Sunnah Fast, so 13 Dhu al-Hijjah is no white day and a Monday of Tashreeq no Monday fast.
 _Avoid_: Eid days (Tashreeq is included), haram day
+
+**Verse Annotation**:
+What the reader keeps about one verse of the Mushaf: a highlight in one of four colours «تظليل» (drawn behind the verse's words on its page), a bookmark «علامة», and a private note «ملاحظة», any of them, set from the verse sheet a long press opens. All of them are listed in «علاماتي», which opens each verse on its page. They live only on this phone, need no account, and travel in the Backup File.
+_Avoid_: Favourite, tag, comment
+
+**Word by Word I'rab**:
+The i'rab section's second mode «كلمة بكلمة»: the verse's words as buttons, and for the chosen word its role in the sentence (from the Quranic Treebank) and its morphology, part by part (from the Quranic Arabic Corpus, always credited with a link to corpus.quran.com). It comes in one optional pack, downloaded and deleted like a Study Book; the other mode «شرح الكتاب» reads an i'rab book's prose. The app remembers which mode the reader left it in.
+_Avoid_: Word analysis, parsing, grammar mode
+
+**Quran Sync**:
+The weekly background run, on Wi-Fi only and without any notice, that keeps the downloaded Quran current: it fetches the Quran Foundation layout, text and English meanings again, applies the corrections Quranpedia lists since the last run by fetching those books again, and removes any book Quranpedia withdraws (it is then no longer offered). A failed run leaves everything on the phone readable and the next run asks again.
+_Avoid_: Update, refresh, backup sync
+
+**Recitation**:
+Listening to the Quran read aloud from a chosen verse in the Quran tab, streamed from Quran Foundation by default. The verse being recited is marked on the page and the page follows it; it keeps playing with the screen off and pauses for a call or an adhan without resuming on its own.
+_Avoid_: Audio, playback, tilawa
+
+**Reciter**:
+The sheikh whose recording is played in a Recitation: al-Afasy, al-Husary or al-Sudais. The reader picks the one listening starts with in Settings → القرآن (al-Afasy until then, kept in the Backup File) and can switch for the recitation under way from the player bar, at the same verse.
+_Avoid_: Qari, voice, speaker
+
+**Repeat**:
+Playing one verse or a passage of one surah over during a Recitation, then stopping: each verse a chosen number of times before the next, the whole passage a chosen number of times (or without end), with an optional pause between times. Chosen from the player bar; nothing about it is counted or kept.
+_Avoid_: Loop, memorisation mode, hifz
+
+**Surah Recording**:
+A Reciter's recording of one surah downloaded to the phone with its verse timings, from the reciter sheet's «تحميل السورة» (Wi-Fi only unless the reader allows mobile data). It plays without internet with the verse marked, stays in the app's own storage where no other app or backup reaches it, and is listed and deleted per reciter in «تنزيلات القرآن».
+_Avoid_: Offline audio, cache, MP3

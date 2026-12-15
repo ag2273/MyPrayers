@@ -32,6 +32,7 @@ import app.mawaqeet.ui.home.HomeScreen
 import app.mawaqeet.ui.home.TodaySize
 import app.mawaqeet.ui.home.TodaySizeKey
 import app.mawaqeet.ui.home.ToolsRow
+import app.mawaqeet.ui.home.ContinueReading
 import app.mawaqeet.ui.theme.MawaqeetTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -106,6 +107,9 @@ class HomeFitTest {
     /** 21:00 in Makkah on 15 Ramadan 1448: the suhoor card, after Isha. */
     private val ramadanNightClock = Clock.fixed(LocalDateTime.parse("2027-02-22T21:00").atZone(ZoneId.of("Asia/Riyadh")).toInstant(), ZoneOffset.UTC)
 
+    /** «تابع القراءة» beside the tools as icons (#124), as once the reader has opened the Mushaf. */
+    private var continueReading = false
+
     private fun show(withToolsRow: Boolean = false, clock: Clock = this.clock) {
         val core = if (clock == this.clock) core else PrayerCore(PrayerSettings.Default, clock, log)
         compose.setContent {
@@ -115,7 +119,14 @@ class HomeFitTest {
                         MainScaffold(Tab.TODAY, onSelect = {}) {
                             HomeScreen(
                                 core, clock, log.changes, "مكة المكرمة",
-                                tools = if (withToolsRow) { { ToolsRow(onQibla = {}, onCalendar = {}, onMosques = {}) } } else null,
+                                tools = if (withToolsRow) {
+                                    {
+                                        ToolsRow(
+                                            onQibla = {}, onCalendar = {}, onMosques = {},
+                                            continueReading = if (continueReading) ContinueReading(255, 2) {} else null,
+                                        )
+                                    }
+                                } else null,
                                 onOpenCalendar = {},
                             )
                         }
@@ -423,5 +434,51 @@ class HomeFitTest {
         compose.onNode(prayerRow("الفجر")).performClick()
 
         compose.waitUntil(5_000) { compose.onAllNodes(hasText(HINT)).fetchSemanticsNodes().isEmpty() }
+    }
+
+    // «تابع القراءة» (#124) keeps Today's height: the tools turn into 48dp icons beside the card.
+    @Test @Config(qualifiers = "ar-w360dp-h740dp")
+    fun `360x740 fits with continue reading`() {
+        continueReading = true
+        showToday(ramadan = false, hint = true)
+        compose.onNodeWithText("البقرة · صفحة ٢٥٥").assertIsDisplayed()
+        assertFillsTheScreen(hint = true)
+    }
+
+    @Test @Config(qualifiers = "ar-w393dp-h852dp")
+    fun `393x852 fits in Ramadan with continue reading at the regular sizes`() {
+        continueReading = true
+        showToday(ramadan = true, hint = false)
+        assertFillsTheScreen(hint = false)
+        assertEquals(TodaySize.REGULAR, todaySize())
+    }
+
+    @Test @Config(qualifiers = "ar-w412dp-h915dp")
+    fun `412x915 fits with continue reading`() {
+        continueReading = true
+        showToday(ramadan = false, hint = true)
+        assertFillsTheScreen(hint = true)
+    }
+
+    @Test @Config(qualifiers = "ar-w360dp-h640dp")
+    fun `360x640 with continue reading scrolls without clipping`() {
+        continueReading = true
+        showToday(ramadan = false, hint = true)
+        assertScrollsWithoutClipping(hint = true)
+    }
+
+    @Test @Config(qualifiers = "ar-w393dp-h852dp", fontScale = 1.3f)
+    fun `393x852 at font scale 1_3 fits with continue reading`() {
+        continueReading = true
+        showToday(ramadan = false, hint = false)
+        assertEquals("scroll range", 0f, scrollRange())
+        compose.assertAccessible("Today", density, parentClips = false)
+    }
+
+    @Test @Config(qualifiers = "ar-w360dp-h740dp", fontScale = 2f)
+    fun `at 200% text continue reading takes its own line and nothing is cut off`() {
+        continueReading = true
+        show(withToolsRow = true)
+        compose.assertAccessible("Today", density, parentClips = false)
     }
 }

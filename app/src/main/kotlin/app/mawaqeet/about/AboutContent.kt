@@ -52,8 +52,10 @@ fun ColumnScope.AboutContent() {
 @Composable
 private fun CreditRow(credit: Credit) {
     val uri = LocalUriHandler.current
-    val use = stringResource(credit.use)
-    val name = credit.nameRes?.let { stringResource(it) } ?: credit.name
+    val arabic = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar"
+    val book = credit.book
+    val use = if (book != null) stringResource(R.string.about_book_line, stringResource(credit.use), book.author(arabic)) else stringResource(credit.use)
+    val name = book?.name(arabic) ?: credit.reciter?.name(arabic) ?: credit.nameRes?.let { stringResource(it) } ?: credit.name
     val licence = credit.licenceRes?.let { stringResource(it) } ?: credit.licence
     val spoken = stringResource(R.string.about_credit_description, "$name: $use", licence)
     val open = { runCatching { uri.openUri(credit.url) }; Unit }

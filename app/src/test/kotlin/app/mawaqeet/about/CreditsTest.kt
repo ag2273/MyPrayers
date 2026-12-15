@@ -36,7 +36,8 @@ class CreditsTest {
             val words = font.removeSuffix(".ttf").split('_')
             assertTrue("$font is not credited", Credits.of(CreditKind.FONT).any { c -> words.all { it in c.name.lowercase() } })
         }
-        assertTrue(Credits.of(CreditKind.FONT).all { "Open Font License" in it.licence })
+        // Every font is openly licensed, or (the Quran's) shared unmodified as the King Fahd Complex allows.
+        assertTrue(Credits.of(CreditKind.FONT).all { "Open Font License" in it.licence || "unmodified" in it.licence })
         assertTrue(Credits.of(CreditKind.DATASET).any { it.name == "GeoNames" && it.licence == "CC BY 4.0" })
         assertTrue(Credits.of(CreditKind.DATASET).any { it.name == "Natural Earth" })
     }
@@ -50,5 +51,19 @@ class CreditsTest {
     @Test
     fun `every credit links to its source over https`() {
         assertTrue(Credits.all.all { it.url.startsWith("https://") && it.licence.isNotBlank() })
+    }
+
+    @Test
+    fun `Quran sources credit Quran Foundation as it asks, the Mushaf, and every book with its author`() {
+        val quran = Credits.of(CreditKind.QURAN)
+        assertTrue(quran.any { it.name == "Quran Foundation" })
+        assertTrue(quran.any { "King Fahd" in it.name })
+        assertTrue(quran.any { "Quranpedia" in it.name })
+        assertTrue(quran.any { it.url == "https://corpus.quran.com" && "GNU" in it.licence })
+        for (book in app.mawaqeet.core.StudyBooks.all) {
+            assertTrue("${book.key} is not credited", quran.any { it.book == book && book.authorEn in it.name })
+        }
+        val english = File(root, "app/src/main/res/values-en/strings.xml").readText()
+        assertTrue("Quran data provided by Quran Foundation" in english)
     }
 }

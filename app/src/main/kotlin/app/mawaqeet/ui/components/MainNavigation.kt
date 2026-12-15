@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
 import app.mawaqeet.R
 import app.mawaqeet.ui.theme.LocalSkin
@@ -53,6 +54,7 @@ import app.mawaqeet.ui.theme.NotoKufiArabic
 /** The top-level destinations, in the bottom bar's order (start to end). */
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     TODAY(R.string.tab_today, R.drawable.ic_home),
+    QURAN(R.string.tab_quran, R.drawable.ic_tab_quran),
     LOG(R.string.tab_log, R.drawable.ic_tab_log),
     ADHKAR(R.string.tab_adhkar, R.drawable.ic_tasbeeh),
     SETTINGS(R.string.settings, R.drawable.ic_gear),
@@ -79,12 +81,18 @@ data class TopBar(
  * on another tab returns to Today first, like the system's own apps.
  */
 @Composable
-fun MainScaffold(selected: Tab, onSelect: (Tab) -> Unit, topBar: TopBar? = null, content: @Composable () -> Unit) {
+fun MainScaffold(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    topBar: TopBar? = null,
+    showTabBar: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     BackHandler(enabled = selected != Tab.TODAY) { onSelect(Tab.TODAY) }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = { if (topBar != null) MainTopBar(topBar) },
-        bottomBar = { FloatingTabBar(selected, onSelect) },
+        bottomBar = { if (showTabBar) FloatingTabBar(selected, onSelect) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) { content() }
     }
@@ -92,7 +100,7 @@ fun MainScaffold(selected: Tab, onSelect: (Tab) -> Unit, topBar: TopBar? = null,
 
 private val BarShape = RoundedCornerShape(22.dp)
 
-/** The four tabs on a rounded bar that floats above the gesture area, the selected one on a soft teal pill. */
+/** The five tabs on a rounded bar that floats above the gesture area, the selected one on a soft teal pill. */
 @Composable
 private fun FloatingTabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     val skin = LocalSkin.current
@@ -129,11 +137,17 @@ private fun FloatingTabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                     tint = if (on) colors.primary else colors.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
+                // Five tabs share the bar: at the largest text sizes a long label («الإعدادات») steps down to fit on one
+                // line, as far as 9sp at the phone's normal text size (the scale would otherwise keep it too wide at 200%).
+                val label = MaterialTheme.typography.labelMedium.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified)
+                val smallest = minOf(8f, 9f / LocalDensity.current.fontScale).sp
                 Text(
                     stringResource(tab.label),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = label,
                     color = if (on) colors.onSurface else colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    autoSize = FitsLine(smallest, label.fontSize),
                 )
             }
         }
@@ -245,4 +259,29 @@ private fun SquareButton(description: String, onClick: () -> Unit, content: @Com
     ) {
         content()
     }
+}
+
+/**
+ * Steps a one-line label down from [max] to [min] until its drawn line fits its box. Unlike StepBased it measures the
+ * line itself: Arabic glyphs can draw a little wider than the width the layout reports as overflowing.
+ */
+private class FitsLine(private val min: androidx.compose.ui.unit.TextUnit, private val max: androidx.compose.ui.unit.TextUnit) : TextAutoSize {
+    override fun androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope.getFontSize(
+        constraints: androidx.compose.ui.unit.Constraints,
+        text: androidx.compose.ui.text.AnnotatedString,
+    ): androidx.compose.ui.unit.TextUnit {
+        var size = max.value
+        while (size > min.value) {
+            val layout = performLayout(constraints, text, size.sp)
+            val fits = !layout.didOverflowWidth && !layout.didOverflowHeight &&
+                (0 until layout.lineCount).all { layout.getLineRight(it) - layout.getLineLeft(it) <= layout.size.width }
+            if (fits) return size.sp
+            size -= 0.25f
+        }
+        return min
+    }
+
+    override fun equals(other: Any?) = other is FitsLine && other.min == min && other.max == max
+
+    override fun hashCode() = 31 * min.hashCode() + max.hashCode()
 }
