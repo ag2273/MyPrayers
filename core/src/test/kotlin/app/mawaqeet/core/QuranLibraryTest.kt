@@ -511,6 +511,32 @@ private val REAL_TEXT = mapOf(
 
 class FakeQuranSite : QuranRemote {
     var online = true
+
+    /** Surah recordings (#128): each verse 4 seconds, the file [recordingBytes] long, and the size QF states. */
+    var recordingBytes = 3_000
+    var statedBytes = 3_000L
+    val recordingCalls = mutableListOf<String>()
+
+    /** The connection drops after this many bytes of a recording. */
+    var dropRecordingAt: Int? = null
+
+    override fun chapterAudio(reciter: Reciter, surah: Int): ChapterAudio {
+        if (!online) throw IOException("offline")
+        return ChapterAudio(
+            reciter, surah, "https://audio.test/${reciter.key}/$surah.mp3", statedBytes,
+            (1..QuranIndex.versesIn(surah)).map { a -> VerseTiming(a, (a - 1) * 4_000L, a * 4_000L) },
+        )
+    }
+
+    override fun recording(url: String, out: java.io.OutputStream, progress: (Long) -> Unit) {
+        if (!online) throw IOException("offline")
+        recordingCalls += url
+        for (i in 0 until recordingBytes) {
+            if (i == dropRecordingAt) throw IOException("dropped")
+            out.write(i and 0xFF)
+            if (i % 1000 == 999) progress(i + 1L)
+        }
+    }
     var failAfterRecords: Int? = null
     var layoutCalls = 0
     val fontCalls = mutableListOf<Int>()
@@ -658,6 +684,8 @@ class FakeQuranSite : QuranRemote {
 
 class InMemoryQuranFiles : QuranFiles {
     val stored = mutableMapOf<String, ByteArray>()
+
+    override fun uri(name: String): String? = if (name in stored) "memory:$name" else null
 
     override fun read(name: String): ByteArray? = stored[name]
 

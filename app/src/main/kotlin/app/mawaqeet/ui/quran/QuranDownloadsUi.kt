@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.Role
@@ -61,6 +62,10 @@ import app.mawaqeet.ui.components.RowText
 import app.mawaqeet.ui.components.SectionTitle
 import app.mawaqeet.ui.components.SwitchRow
 import app.mawaqeet.ui.theme.LocalSkin
+import app.mawaqeet.core.Reciters
+import app.mawaqeet.core.SurahRecording
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /** This process' whole-Mushaf download. */
 @Composable
@@ -160,7 +165,8 @@ fun ColumnScope.QuranDownloadsPage(downloads: QuranDownloads) {
         )
     }
     val packs by downloads.packs.collectAsState()
-    val used = (state.onPhone?.bytes ?: 0L) + packs.values.sumOf { it.bytes }
+    val recordings by downloads.recordings.collectAsState()
+    val used = (state.onPhone?.bytes ?: 0L) + packs.values.sumOf { it.bytes } + recordings.sumOf { it.bytes }
     Card {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -250,6 +256,94 @@ fun ColumnScope.QuranDownloadsPage(downloads: QuranDownloads) {
     PackGroup(StudyBooks.optional.filter { (it.kind == StudyKind.IRAB || it.kind == StudyKind.WORDS) && it.key !in gone }, packs, prefs.wifiOnly, downloads)
     SectionTitle(stringResource(R.string.quran_downloads_study_group))
     PackGroup(StudyBooks.optional.filter { (it.kind == StudyKind.ASBAB || it.kind == StudyKind.AHKAM) && it.key !in gone }, packs, prefs.wifiOnly, downloads)
+    SectionTitle(stringResource(R.string.quran_downloads_recitations_group))
+    RecordingGroups(recordings, downloads)
+}
+
+/** The surah recordings on the phone (#128), a card per reciter, each surah with its size and delete. */
+@Composable
+private fun RecordingGroups(recordings: List<SurahRecording>, downloads: QuranDownloads) {
+    val format = LocalDisplayFormatter.current
+    val arabic = LocalConfiguration.current.locales[0].language == "ar"
+    if (recordings.isEmpty()) {
+        Card {
+            Text(
+                stringResource(R.string.quran_downloads_recitations_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+        return
+    }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    Reciters.all.firstOrNull { it.key == deleting }?.let { reciter ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.quran_recordings_delete_title, reciter.name(arabic))) },
+            text = { Text(stringResource(R.string.quran_recordings_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    downloads.deleteRecordings(reciter)
+                }) { Text(stringResource(R.string.quran_mushaf_delete_confirm), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        recordings.groupBy { it.reciter }.forEach { (reciter, surahs) ->
+            val name = reciter.name(arabic)
+            Card {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(
+                                R.string.quran_recordings_reciter_detail,
+                                pluralStringResource(R.plurals.quran_recordings_surahs, surahs.size, format.number(surahs.size)),
+                                format.megabytes(surahs.sumOf { it.bytes }),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val all = stringResource(R.string.quran_recordings_delete_all_named, name)
+                    TextButton(
+                        onClick = { deleting = reciter.key },
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = all },
+                    ) { Text(stringResource(R.string.quran_recordings_delete_all), color = MaterialTheme.colorScheme.error) }
+                }
+                surahs.forEach { recording ->
+                    RowDivider()
+                    val surahName = QuranIndex.surahName(recording.surah, arabic)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(surahName, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(
+                            stringResource(R.string.quran_recordings_surah_detail, format.megabytes(recording.bytes)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        IconButton(onClick = { downloads.deleteRecording(reciter, recording.surah) }, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                painterResource(R.drawable.ic_trash),
+                                contentDescription = stringResource(R.string.quran_recordings_delete_named, surahName, name),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Optional Study Books, each with its size and download, stop or delete. */

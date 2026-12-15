@@ -1067,4 +1067,30 @@
     <string name="quran_repeat_seconds">%1$s ث</string>
     <string name="quran_repeat_start">ابدأ التكرار</string>
     <string name="quran_repeat_end">إلغاء التكرار</string>
+    <string name="quran_reciter_download">تحميل السورة</string>
+    <string name="quran_reciter_download_named">تحميل سورة %1$s بصوت %2$s</string>
+    <string name="quran_reciter_stop_named">إيقاف تحميل سورة %1$s بصوت %2$s</string>
+    <string name="quran_reciter_surah_ready">السورة محمّلة</string>
+    <string name="quran_reciter_percent">%1$s٪</string>
+    <string name="quran_reciter_detail_size">تلاوة مرتّلة · %1$s ميجابايت</string>
+    <string name="quran_reciter_detail_on_phone">تلاوة مرتّلة · تعمل بدون إنترنت</string>
+    <string name="quran_reciter_offline_note">يعمل الاستماع عبر الإنترنت، والسورة المحمّلة تعمل بدون إنترنت.</string>
+    <string name="quran_reciter_offline_note_wifi">يعمل الاستماع عبر الإنترنت، والسورة المحمّلة تعمل بدون إنترنت. يتم التحميل عبر Wi-Fi فقط.</string>
+    <string name="quran_downloads_recitations_group">التلاوات</string>
+    <string name="quran_downloads_recitations_empty">لا توجد سور محمّلة. يمكنك تحميل السورة التي تستمع إليها من شريط الاستماع، فتعمل بدون إنترنت.</string>
+    <string name="quran_recordings_delete_all">حذف الكل</string>
+    <string name="quran_recordings_delete_all_named">حذف كل سور %1$s</string>
+    <string name="quran_recordings_delete_title">حذف تلاوات %1$s؟</string>
+    <string name="quran_recordings_delete_body">تُحذف السور المحمّلة بصوت هذا القارئ من الهاتف، وتعمل بعدها عبر الإنترنت.</string>
+    <string name="quran_recordings_surah_detail">%1$s ميجابايت</string>
+    <string name="quran_recordings_delete_named">حذف سورة %1$s بصوت %2$s</string>
+    <plurals name="quran_recordings_surahs">
+        <item quantity="zero">%1$s سورة</item>
+        <item quantity="one">سورة واحدة</item>
+        <item quantity="two">سورتان</item>
+        <item quantity="few">%1$s سور</item>
+        <item quantity="many">%1$s سورة</item>
+        <item quantity="other">%1$s سورة</item>
+    </plurals>
+    <string name="quran_recordings_reciter_detail">%1$s · %2$s ميجابايت</string>
 </resources>

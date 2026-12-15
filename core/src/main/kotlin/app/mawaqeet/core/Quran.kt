@@ -222,6 +222,10 @@ interface QuranRemote {
     /** [reciter]'s recording of [surah]: where it streams from, its size, and each verse's timing (#126). */
     @Throws(IOException::class)
     fun chapterAudio(reciter: Reciter, surah: Int): ChapterAudio = throw IOException("No recitations")
+
+    /** Writes the recording at [url] to [out], telling [progress] the bytes so far now and then (#128). */
+    @Throws(IOException::class)
+    fun recording(url: String, out: java.io.OutputStream, progress: (Long) -> Unit): Unit = throw IOException("No recordings")
 }
 
 /** What a [QuranLibrary.sync] did: what it fetched again, the books it removed, and whether any step failed. */
@@ -240,6 +244,9 @@ interface QuranFiles {
     fun size(name: String): Long
 
     fun delete(name: String)
+
+    /** Where a player can open [name] (a file URI), or null when it isn't there or can't be opened by URI. */
+    fun uri(name: String): String? = null
 
     /** Writes what [fill] puts out as [name], all or nothing: when [fill] throws, no file is left. */
     fun writeStream(name: String, fill: (java.io.OutputStream) -> Unit) {
@@ -545,22 +552,95 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
     private val chapters = java.util.concurrent.ConcurrentHashMap<String, ChapterAudio>()
 
     /**
-     * [reciter]'s recording of [surah] with its verse timings, asked for once per run of the app (they are small);
-     * the recording itself streams from [ChapterAudio.url].
+     * [reciter]'s recording of [surah] with its verse timings: the one downloaded to the phone if there is one (it
+     * plays without internet), otherwise asked for once per run of the app (they are small) and streamed from
+     * [ChapterAudio.url].
      */
     @Throws(IOException::class)
     fun chapterAudio(reciter: Reciter, surah: Int): ChapterAudio {
         require(surah in 1..QuranIndex.SURAHS) { "No surah $surah" }
         val key = "${reciter.key}/$surah"
+        localRecording(reciter, surah)?.let { local ->
+            chapters[key] = local
+            return local
+        }
         chapters[key]?.let { return it }
-        val audio = remote.chapterAudio(reciter, surah)
-        if (audio.verses.isEmpty()) throw IOException("No timings for $key")
+        val audio = remoteChapter(reciter, surah)
         chapters[key] = audio
+        return audio
+    }
+
+    private fun remoteChapter(reciter: Reciter, surah: Int): ChapterAudio {
+        val audio = remote.chapterAudio(reciter, surah)
+        if (audio.verses.isEmpty()) throw IOException("No timings for ${reciter.key}/$surah")
         return audio
     }
 
     /** [reciter]'s recording of [surah] if it was asked for already, without going online. */
     fun chapterAudioIfKnown(reciter: Reciter, surah: Int): ChapterAudio? = chapters["${reciter.key}/$surah"]
+
+    /** Whether [reciter]'s recording of [surah] is on the phone (#128). */
+    fun hasRecording(reciter: Reciter, surah: Int): Boolean =
+        files.exists(timingsFile(reciter, surah)) && files.exists(recordingFile(reciter, surah))
+
+    /** The surah recordings on the phone, by reciter (in [Reciters.all] order) then surah, with their sizes. */
+    fun recordingsOnPhone(): List<SurahRecording> = Reciters.all.flatMap { reciter ->
+        (1..QuranIndex.SURAHS).filter { hasRecording(reciter, it) }.map { surah ->
+            SurahRecording(reciter, surah, files.size(recordingFile(reciter, surah)) + files.size(timingsFile(reciter, surah)))
+        }
+    }
+
+    /**
+     * Downloads [reciter]'s recording of [surah] to the phone (#128), telling [progress] the bytes so far and the size
+     * expected. The timings are written last, so a dropped download leaves nothing that counts as on the phone.
+     */
+    @Throws(IOException::class)
+    fun downloadRecording(reciter: Reciter, surah: Int, progress: (done: Long, total: Long) -> Unit = { _, _ -> }) {
+        val audio = chapters["${reciter.key}/$surah"]?.takeIf { it.url.startsWith("http") } ?: remoteChapter(reciter, surah)
+        files.delete(timingsFile(reciter, surah))
+        try {
+            files.writeStream(recordingFile(reciter, surah)) { out ->
+                remote.recording(audio.url, out) { done -> progress(done, audio.downloadBytes) }
+            }
+        } catch (e: IOException) {
+            files.delete(recordingFile(reciter, surah))
+            throw e
+        }
+        val timings = buildString {
+            append("bytes\t").append(audio.bytes).append('\n')
+            audio.verses.forEach { v -> append(v.ayah).append('\t').append(v.fromMs).append('\t').append(v.toMs).append('\n') }
+        }
+        files.write(timingsFile(reciter, surah), timings.toByteArray())
+        chapters.remove("${reciter.key}/$surah")
+    }
+
+    /** Removes [reciter]'s recording of [surah] from the phone; it streams again. */
+    fun deleteRecording(reciter: Reciter, surah: Int) {
+        files.delete(timingsFile(reciter, surah))
+        files.delete(recordingFile(reciter, surah))
+        chapters.remove("${reciter.key}/$surah")
+    }
+
+    /** Removes every recording of [reciter] from the phone. */
+    fun deleteRecordings(reciter: Reciter) = (1..QuranIndex.SURAHS).forEach { deleteRecording(reciter, it) }
+
+    private fun localRecording(reciter: Reciter, surah: Int): ChapterAudio? {
+        if (!files.exists(recordingFile(reciter, surah))) return null
+        val text = files.read(timingsFile(reciter, surah))?.toString(Charsets.UTF_8) ?: return null
+        val url = files.uri(recordingFile(reciter, surah)) ?: return null
+        var bytes = 0L
+        val verses = text.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
+            val parts = line.split('\t')
+            if (parts[0] == "bytes") {
+                bytes = parts.getOrNull(1)?.toLongOrNull() ?: 0
+                null
+            } else {
+                VerseTiming(parts[0].toInt(), parts[1].toLong(), parts[2].toLong())
+            }
+        }.toList()
+        if (verses.isEmpty()) return null
+        return ChapterAudio(reciter, surah, url, bytes, verses)
+    }
 
     /** The Quranpedia books withdrawn since the app was built (by id): they are removed and no longer offered. */
     fun withdrawn(): Set<Int> =
@@ -761,6 +841,12 @@ class QuranLibrary(private val remote: QuranRemote, private val files: QuranFile
 
         // Built by hand, not with format(): on an Arabic phone format() writes Arabic digits.
         private fun bookTextFile(book: StudyBook) = "books/${book.key}.txt"
+
+        private fun surahFile(surah: Int) = surah.toString().padStart(3, '0')
+
+        private fun recordingFile(reciter: Reciter, surah: Int) = "audio/${reciter.key}/${surahFile(surah)}.mp3"
+
+        private fun timingsFile(reciter: Reciter, surah: Int) = "audio/${reciter.key}/${surahFile(surah)}.tsv"
 
         private fun bookIndexFile(book: StudyBook) = "books/${book.key}.idx"
 

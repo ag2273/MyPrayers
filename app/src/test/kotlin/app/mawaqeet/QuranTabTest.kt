@@ -158,6 +158,13 @@ class SyntheticMushaf(@Volatile var online: Boolean = true) : QuranRemote {
         return app.mawaqeet.core.ChapterAudio(reciter, surah, "file:///nonexistent/${reciter.key}/$surah.mp3", 1_000, verses)
     }
 
+    /** A made-up recording to download (#128): a few kilobytes, as the test only checks where it goes. */
+    override fun recording(url: String, out: java.io.OutputStream, progress: (Long) -> Unit) {
+        if (!online) throw IOException("offline")
+        out.write(ByteArray(4_096) { it.toByte() })
+        progress(4_096)
+    }
+
     override fun studyChanges(since: String): app.mawaqeet.core.StudyChanges {
         if (!online) throw IOException("offline")
         return changes

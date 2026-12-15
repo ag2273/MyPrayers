@@ -55,7 +55,7 @@ import app.mawaqeet.ui.theme.LocalSkin
 
 /**
  * The player bar over the reader while recitation is under way (#126): the reciter and the verse being recited, the
- * previous and next verse, play or pause, and stop. Tapping the reciter switches to another one (#127). When the recording can't be had it says so and play tries again.
+ * previous and next verse, play or pause, and stop. Tapping the reciter opens the reciter sheet (#127). When the recording can't be had it says so and play tries again.
  */
 @Composable
 fun QuranRecitationBar(
@@ -65,7 +65,7 @@ fun QuranRecitationBar(
     onPrevious: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
-    onReciter: (Reciter) -> Unit = {},
+    onReciters: () -> Unit = {},
     onRepeat: () -> Unit = {},
 ) {
     val skin = LocalSkin.current
@@ -82,15 +82,14 @@ fun QuranRecitationBar(
             .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // The place and reciter together open the reciter menu (#127): the widest target in the bar.
-            var menu by remember { mutableStateOf(false) }
+            // The place and reciter together open the reciter sheet (#127, #128): the widest target in the bar.
             val change = stringResource(R.string.quran_recite_change_reciter)
             Box(Modifier.weight(1f)) {
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClickLabel = change, role = Role.Button) { menu = true }
+                        .clickable(onClickLabel = change, role = Role.Button, onClick = onReciters)
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
@@ -125,22 +124,6 @@ fun QuranRecitationBar(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 2.dp).size(16.dp),
-                        )
-                    }
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    Reciters.all.forEach { reciter ->
-                        val chosen = reciter == state.reciter
-                        DropdownMenuItem(
-                            text = { Text(reciter.name(arabic), fontWeight = if (chosen) FontWeight.SemiBold else null) },
-                            trailingIcon = {
-                                if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp))
-                            },
-                            onClick = {
-                                menu = false
-                                onReciter(reciter)
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp).semantics { selected = chosen },
                         )
                     }
                 }

@@ -199,3 +199,7 @@ _Avoid_: Qari, voice, speaker
 **Repeat**:
 Playing one verse or a passage of one surah over during a Recitation, then stopping: each verse a chosen number of times before the next, the whole passage a chosen number of times (or without end), with an optional pause between times. Chosen from the player bar; nothing about it is counted or kept.
 _Avoid_: Loop, memorisation mode, hifz
+
+**Surah Recording**:
+A Reciter's recording of one surah downloaded to the phone with its verse timings, from the reciter sheet's «تحميل السورة» (Wi-Fi only unless the reader allows mobile data). It plays without internet with the verse marked, stays in the app's own storage where no other app or backup reaches it, and is listed and deleted per reciter in «تنزيلات القرآن».
+_Avoid_: Offline audio, cache, MP3

@@ -14,6 +14,9 @@ import app.mawaqeet.MawaqeetApplication
 import app.mawaqeet.core.MushafOnPhone
 import app.mawaqeet.core.QuranLibrary
 import app.mawaqeet.core.QuranSyncResult
+import app.mawaqeet.core.Reciter
+import app.mawaqeet.core.Reciters
+import app.mawaqeet.core.SurahRecording
 import app.mawaqeet.core.StudyBook
 import app.mawaqeet.core.StudyBooks
 import androidx.work.workDataOf
@@ -49,6 +52,14 @@ data class PackState(val onPhone: Boolean, val bytes: Long, val phase: MushafDow
     val active: Boolean get() = phase == MushafDownloadState.Phase.WAITING || phase == MushafDownloadState.Phase.DOWNLOADING
 }
 
+/** A surah recording's download under way (#128): waiting for a network, or [done] of [total] bytes, or failed. */
+data class RecordingDownload(val phase: MushafDownloadState.Phase, val done: Long = 0, val total: Long = 0) {
+    val active: Boolean get() = phase == MushafDownloadState.Phase.WAITING || phase == MushafDownloadState.Phase.DOWNLOADING
+
+    /** How far along, 0 to 100, once the size is known. */
+    val percent: Int get() = if (total <= 0) 0 else (done * 100 / total).toInt().coerceIn(0, 100)
+}
+
 /**
  * The whole-Mushaf download: start (queued until a network the reader allows is up), stop, delete, and its state.
  * One per process, from [MawaqeetApplication.quranDownloads]. Reading still fetches single pages on demand whatever
@@ -81,6 +92,16 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
     /** The keys of the books Quranpedia withdrew (#125): removed from the phone and no longer offered. */
     val withdrawn: StateFlow<Set<String>> = _withdrawn.asStateFlow()
 
+    private val _recordings = MutableStateFlow<List<SurahRecording>>(emptyList())
+
+    /** The surah recordings on the phone (#128), by reciter then surah. */
+    val recordings: StateFlow<List<SurahRecording>> = _recordings.asStateFlow()
+
+    private val _recordingDownloads = MutableStateFlow<Map<String, RecordingDownload>>(emptyMap())
+
+    /** The recording downloads under way or failed, by [recordingKey]. */
+    val recordingDownloads: StateFlow<Map<String, RecordingDownload>> = _recordingDownloads.asStateFlow()
+
     init {
         refresh()
     }
@@ -100,6 +121,7 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
                     PackState(found.first, found.second, now[key]?.phase ?: MushafDownloadState.Phase.IDLE)
                 }
             }
+            _recordings.value = library.recordingsOnPhone()
             if (onPhone.hasLayout || looked.values.any { it.first }) scheduleSync()
         }
     }
@@ -162,6 +184,64 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
 
     internal fun markPack(book: StudyBook, phase: MushafDownloadState.Phase) = updatePack(book) { it.copy(phase = phase) }
 
+    private fun updateRecording(reciter: Reciter, surah: Int, change: (RecordingDownload?) -> RecordingDownload?) =
+        _recordingDownloads.update { all ->
+            val key = recordingKey(reciter, surah)
+            val next = change(all[key])
+            if (next == null) all - key else all + (key to next)
+        }
+
+    /** Queues the download of [reciter]'s recording of [surah]; like the Mushaf, it runs when a network the reader allows is up. */
+    fun startRecording(reciter: Reciter, surah: Int) {
+        val request = OneTimeWorkRequestBuilder<QuranRecordingWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType(_prefs.value)).build())
+            .setInputData(workDataOf(QuranRecordingWorker.RECITER to reciter.key, QuranRecordingWorker.SURAH to surah))
+            .addTag(RECORDING_WORK)
+            .build()
+        updateRecording(reciter, surah) { RecordingDownload(MushafDownloadState.Phase.WAITING, total = it?.total ?: 0) }
+        WorkManager.getInstance(appContext).enqueueUniqueWork(recordingWork(reciter, surah), ExistingWorkPolicy.REPLACE, request)
+    }
+
+    fun stopRecording(reciter: Reciter, surah: Int) {
+        WorkManager.getInstance(appContext).cancelUniqueWork(recordingWork(reciter, surah))
+        updateRecording(reciter, surah) { null }
+    }
+
+    /** Removes [reciter]'s recording of [surah] from the phone; it streams again. */
+    fun deleteRecording(reciter: Reciter, surah: Int) {
+        stopRecording(reciter, surah)
+        scope.launch {
+            library.deleteRecording(reciter, surah)
+            _recordings.value = library.recordingsOnPhone()
+        }
+    }
+
+    /** Removes every recording of [reciter] from the phone. */
+    fun deleteRecordings(reciter: Reciter) {
+        _recordingDownloads.value.keys.filter { it.startsWith("${reciter.key}/") }.forEach { key ->
+            stopRecording(reciter, key.substringAfter('/').toInt())
+        }
+        scope.launch {
+            library.deleteRecordings(reciter)
+            _recordings.value = library.recordingsOnPhone()
+        }
+    }
+
+    /** Downloads a recording in the worker. */
+    internal fun runRecording(reciter: Reciter, surah: Int, keepGoing: () -> Boolean = { true }) {
+        updateRecording(reciter, surah) { RecordingDownload(MushafDownloadState.Phase.DOWNLOADING, total = it?.total ?: 0) }
+        library.downloadRecording(reciter, surah) { done, total ->
+            // Stopping ends the transfer; the half-written file is removed.
+            if (!keepGoing()) throw IOException("Stopped")
+            updateRecording(reciter, surah) { RecordingDownload(MushafDownloadState.Phase.DOWNLOADING, done, total) }
+        }
+        updateRecording(reciter, surah) { null }
+        _recordings.value = library.recordingsOnPhone()
+    }
+
+    internal fun markRecording(reciter: Reciter, surah: Int, phase: MushafDownloadState.Phase) =
+        updateRecording(reciter, surah) { (it ?: RecordingDownload(phase)).copy(phase = phase) }
+
     fun updatePrefs(change: (QuranDownloadPrefs) -> QuranDownloadPrefs) {
         val before = _prefs.value
         val next = change(before)
@@ -174,6 +254,9 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
         if (next.wifiOnly != before.wifiOnly) {
             if (_state.value.active) start()
             _packs.value.filterValues { it.active }.keys.mapNotNull(StudyBooks::byKey).forEach(::startPack)
+            _recordingDownloads.value.filterValues { it.active }.keys.forEach { key ->
+                startRecording(Reciters.byKey(key.substringBefore('/')), key.substringAfter('/').toInt())
+            }
         }
     }
 
@@ -228,7 +311,13 @@ class QuranDownloads(context: Context, private val library: QuranLibrary, privat
         const val PACK_WORK = "quran-pack-download"
         const val SYNC_WORK = "quran-weekly-sync"
 
+        const val RECORDING_WORK = "quran-recording-download"
+
         fun packWork(book: StudyBook) = "$PACK_WORK-${book.key}"
+
+        fun recordingKey(reciter: Reciter, surah: Int) = "${reciter.key}/$surah"
+
+        fun recordingWork(reciter: Reciter, surah: Int) = "$RECORDING_WORK-${reciter.key}-$surah"
 
         fun networkType(prefs: QuranDownloadPrefs): NetworkType = if (prefs.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
     }
@@ -273,6 +362,35 @@ class QuranPackWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     companion object {
         const val BOOK = "book"
+    }
+}
+
+/** Downloads one surah recording (#128); a network failure retries later, a few times at most. */
+class QuranRecordingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val reciter = inputData.getString(RECITER)?.let { key -> Reciters.all.firstOrNull { it.key == key } } ?: return Result.failure()
+        val surah = inputData.getInt(SURAH, 0).takeIf { it in 1..app.mawaqeet.core.QuranIndex.SURAHS } ?: return Result.failure()
+        val downloads = (applicationContext as MawaqeetApplication).quranDownloads
+        val context = currentCoroutineContext()
+        return try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { downloads.runRecording(reciter, surah) { context.isActive } }
+            Result.success()
+        } catch (e: IOException) {
+            if (!context.isActive) {
+                Result.failure()
+            } else if (runAttemptCount < 4) {
+                downloads.markRecording(reciter, surah, MushafDownloadState.Phase.WAITING)
+                Result.retry()
+            } else {
+                downloads.markRecording(reciter, surah, MushafDownloadState.Phase.FAILED)
+                Result.failure()
+            }
+        }
+    }
+
+    companion object {
+        const val RECITER = "reciter"
+        const val SURAH = "surah"
     }
 }
 

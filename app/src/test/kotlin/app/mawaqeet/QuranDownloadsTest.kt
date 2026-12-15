@@ -27,6 +27,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import app.mawaqeet.core.Reciters
+import java.io.File
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,7 +126,11 @@ class QuranDownloadsPageTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         app.quranRemoteOverride = site
         compose.setContent {
-            MawaqeetTheme { ProvideDisplayFormatter(DigitStyle.WESTERN) { Column { QuranDownloadsPage(app.quranDownloads) } } }
+            MawaqeetTheme {
+                ProvideDisplayFormatter(DigitStyle.WESTERN) {
+                    Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { QuranDownloadsPage(app.quranDownloads) }
+                }
+            }
         }
     }
 
@@ -183,6 +191,39 @@ class QuranDownloadsPageTest {
         compose.onNodeWithText("حذف").performClick()
         compose.waitUntil(10_000) { app.quranDownloads.packs.value[StudyBooks.SAADI.key]?.onPhone == false }
         assertFalse(app.quran.hasBook(StudyBooks.SAADI))
+    }
+
+    @Test
+    @Config(qualifiers = "ar")
+    fun `a surah recording downloads on Wi-Fi to private storage, plays offline, lists by reciter and deletes`() {
+        showPage()
+        waitForText("لا توجد سور محمّلة")
+        app.quranDownloads.startRecording(Reciters.HUSARY, 36)
+        val queued = WorkManager.getInstance(app).getWorkInfosForUniqueWork(QuranDownloads.recordingWork(Reciters.HUSARY, 36)).get().single()
+        @Suppress("RestrictedApi")
+        val spec = androidx.work.impl.WorkManagerImpl.getInstance(app).workDatabase.workSpecDao().getWorkSpec(queued.id.toString())!!
+        assertEquals(NetworkType.UNMETERED, spec.constraints.requiredNetworkType)
+
+        app.quranDownloads.runRecording(Reciters.HUSARY, 36)
+        app.quranDownloads.runRecording(Reciters.HUSARY, 1)
+        app.quranDownloads.runRecording(Reciters.AFASY, 112)
+        waitForText("محمود خليل الحصري")
+        waitForText("سورتان")
+
+        // Offline, the surah plays from the app's own storage, which other apps and backups can't reach.
+        site.online = false
+        val audio = app.quran.chapterAudio(Reciters.HUSARY, 36)
+        val file = File(java.net.URI(audio.url))
+        assertTrue(file.path, file.canonicalPath.startsWith(app.noBackupFilesDir.canonicalPath))
+        assertEquals(QuranIndex.versesIn(36), audio.verses.size)
+
+        compose.onNodeWithContentDescription("حذف سورة يس بصوت محمود خليل الحصري").performScrollTo().performClick()
+        compose.waitUntil(5_000) { app.quranDownloads.recordings.value.size == 2 }
+        assertFalse(file.exists())
+        compose.onNodeWithContentDescription("حذف كل سور مشاري راشد العفاسي").performScrollTo().performClick()
+        compose.onNodeWithText("حذف").performClick()
+        compose.waitUntil(5_000) { app.quranDownloads.recordings.value.map { it.reciter to it.surah } == listOf(Reciters.HUSARY to 1) }
+        assertFalse(app.quran.hasRecording(Reciters.AFASY, 112))
     }
 
     @Test

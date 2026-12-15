@@ -246,4 +246,26 @@ class QuranVerseTest {
         assertTrue(app.recitation.state.value.active)
         app.recitation.stop()
     }
+
+    @Test
+    fun `the reciter sheet downloads the surah being recited, which then shows as on the phone`() {
+        openVerse(2)
+        app.recitationInBackground = false
+        compose.onNode(hasText("استمع من هنا") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { app.recitation.state.value.active }
+        compose.onNode(
+            SemanticsMatcher("opens the reciter sheet") {
+                androidx.compose.ui.semantics.SemanticsActions.OnClick in it.config && it.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].label == "تغيير القارئ"
+            },
+        ).performClick()
+        waitFor(hasContentDescription("تحميل سورة الفاتحة بصوت عبد الرحمن السديس"))
+        compose.onNodeWithContentDescription("تحميل سورة الفاتحة بصوت عبد الرحمن السديس").performClick()
+        compose.waitUntil(5_000) {
+            WorkManager.getInstance(app).getWorkInfosForUniqueWork(QuranDownloads.recordingWork(Reciters.SUDAIS, 1)).get().isNotEmpty()
+        }
+        app.quranDownloads.runRecording(Reciters.SUDAIS, 1)
+        waitFor(hasText("السورة محمّلة"))
+        assertTrue(app.quran.hasRecording(Reciters.SUDAIS, 1))
+        app.recitation.stop()
+    }
 }

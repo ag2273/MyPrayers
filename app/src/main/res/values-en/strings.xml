@@ -999,4 +999,26 @@
     <string name="quran_repeat_seconds">%1$s s</string>
     <string name="quran_repeat_start">Start repeating</string>
     <string name="quran_repeat_end">Stop repeating</string>
+    <string name="quran_reciter_download">Download surah</string>
+    <string name="quran_reciter_download_named">Download Surah %1$s by %2$s</string>
+    <string name="quran_reciter_stop_named">Stop downloading Surah %1$s by %2$s</string>
+    <string name="quran_reciter_surah_ready">Surah downloaded</string>
+    <string name="quran_reciter_percent">%1$s%%</string>
+    <string name="quran_reciter_detail_size">Murattal · %1$s MB</string>
+    <string name="quran_reciter_detail_on_phone">Murattal · plays offline</string>
+    <string name="quran_reciter_offline_note">Listening streams over the internet; a downloaded surah plays offline.</string>
+    <string name="quran_reciter_offline_note_wifi">Listening streams over the internet; a downloaded surah plays offline. Downloads use Wi-Fi only.</string>
+    <string name="quran_downloads_recitations_group">Recitations</string>
+    <string name="quran_downloads_recitations_empty">No surahs downloaded. Download the surah you are listening to from the player bar and it plays offline.</string>
+    <string name="quran_recordings_delete_all">Delete all</string>
+    <string name="quran_recordings_delete_all_named">Delete all surahs by %1$s</string>
+    <string name="quran_recordings_delete_title">Delete %1$s\'s recitations?</string>
+    <string name="quran_recordings_delete_body">The surahs downloaded in this reciter\'s voice are removed from the phone and stream again.</string>
+    <string name="quran_recordings_surah_detail">%1$s MB</string>
+    <string name="quran_recordings_delete_named">Delete Surah %1$s by %2$s</string>
+    <plurals name="quran_recordings_surahs">
+        <item quantity="one">%1$s surah</item>
+        <item quantity="other">%1$s surahs</item>
+    </plurals>
+    <string name="quran_recordings_reciter_detail">%1$s · %2$s MB</string>
 </resources>

@@ -71,6 +71,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.navigationBarsPadding
 import app.mawaqeet.ui.quran.QuranRecitationBar
 import app.mawaqeet.ui.quran.QuranRepeatSheet
+import app.mawaqeet.core.Reciters
+import app.mawaqeet.quran.QuranDownloads
+import app.mawaqeet.ui.quran.QuranReciterSheet
+import app.mawaqeet.ui.quran.ReciterChoices
 import app.mawaqeet.ui.home.ContinueReading
 import app.mawaqeet.quran.ContinueReadingShortcut
 import app.mawaqeet.ui.quran.QuranVerseSheet
@@ -693,6 +697,7 @@ class MainActivity : AppCompatActivity() {
                             // Recitation (#126): its verse is marked, and the reader turns to its page as it goes.
                             val recitation by app.recitation.state.collectAsState()
                             var quranRepeat by rememberSaveable { mutableStateOf(false) }
+                            var quranReciters by rememberSaveable { mutableStateOf(false) }
                             val recitingVerse = recitation.verse.takeIf { recitation.active }
                             // During a surah's basmala there is no verse yet: follow its first verse's page.
                             val follow = recitingVerse ?: recitation.surah?.takeIf { recitation.active }?.let { VerseKey(it, 1) }
@@ -762,8 +767,39 @@ class MainActivity : AppCompatActivity() {
                                     onPrevious = app.recitation::previous,
                                     onStop = app.recitation::stop,
                                     modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
-                                    onReciter = app.recitation::switchReciter,
+                                    onReciters = { quranReciters = true },
                                     onRepeat = { quranRepeat = true },
+                                )
+                            }
+                            val recitedSurah = recitation.surah
+                            if (quranReciters && recitation.active && recitedSurah != null) {
+                                // Each reciter's size for this surah, asked for once the sheet opens (#128).
+                                val sizes by produceState(Reciters.all.associateWith { null as Long? }, recitedSurah) {
+                                    Reciters.all.forEach { r ->
+                                        val size = withContext(Dispatchers.IO) {
+                                            runCatching { app.quran.chapterAudio(r, recitedSurah).downloadBytes }.getOrNull()
+                                        }
+                                        value = value + (r to size)
+                                    }
+                                }
+                                val recordings by app.quranDownloads.recordings.collectAsState()
+                                val recordingDownloads by app.quranDownloads.recordingDownloads.collectAsState()
+                                val downloadPrefs by app.quranDownloads.prefs.collectAsState()
+                                QuranReciterSheet(
+                                    ReciterChoices(
+                                        surah = recitedSurah,
+                                        chosen = recitation.reciter,
+                                        sizes = sizes,
+                                        onPhone = recordings.filter { it.surah == recitedSurah }.map { it.reciter }.toSet(),
+                                        downloads = Reciters.all.mapNotNull { r ->
+                                            recordingDownloads[QuranDownloads.recordingKey(r, recitedSurah)]?.let { r to it }
+                                        }.toMap(),
+                                        wifiOnly = downloadPrefs.wifiOnly,
+                                    ),
+                                    onPick = { r -> quranReciters = false; app.recitation.switchReciter(r) },
+                                    onDownload = { r -> app.quranDownloads.startRecording(r, recitedSurah) },
+                                    onStop = { r -> app.quranDownloads.stopRecording(r, recitedSurah) },
+                                    onDismiss = { quranReciters = false },
                                 )
                             }
                             val repeatAt = recitation.verse ?: recitation.surah?.let { VerseKey(it, 1) }

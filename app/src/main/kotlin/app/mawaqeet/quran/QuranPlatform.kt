@@ -49,6 +49,8 @@ class FileQuranFiles(val dir: File) : QuranFiles {
 
     override fun exists(name: String): Boolean = file(name).isFile
 
+    override fun uri(name: String): String? = file(name).takeIf { it.isFile }?.toURI()?.toString()
+
     override fun size(name: String): Long = file(name).length()
 
     override fun delete(name: String) {
@@ -138,6 +140,20 @@ class QuranFoundationRemote(
     override fun chapterAudio(reciter: Reciter, surah: Int): ChapterAudio {
         val t = token()
         return open(t.apiBase.trimEnd('/') + "/chapter_recitations/${reciter.id}/$surah?segments=true", t).use { readChapterAudio(it, reciter, surah) }
+    }
+
+    override fun recording(url: String, out: OutputStream, progress: (Long) -> Unit) {
+        open(url).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            var done = 0L
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                done += n
+                progress(done)
+            }
+        }
     }
 
     override fun studyChanges(since: String): StudyChanges =

@@ -44,7 +44,22 @@ data class ChapterAudio(val reciter: Reciter, val surah: Int, val url: String, v
 
     /** Where verse [ayah] ends. */
     fun endOf(ayah: Int): Long? = verses.firstOrNull { it.ayah == ayah }?.toMs
+
+    /**
+     * The size to show before a download (#128): the stated [bytes], or, where the source states a size too small to
+     * be a surah's recording, one worked out from its length at 128 kbit/s.
+     */
+    val downloadBytes: Long
+        get() = if (bytes >= PLAUSIBLE_BYTES) bytes else (verses.maxOfOrNull { it.toMs } ?: 0) * BYTES_PER_MS
+
+    private companion object {
+        const val PLAUSIBLE_BYTES = 64L * 1024
+        const val BYTES_PER_MS = 16L
+    }
 }
+
+/** A reciter's recording of a surah on the phone (#128), taking [bytes]. */
+data class SurahRecording(val reciter: Reciter, val surah: Int, val bytes: Long)
 
 /**
  * One verse or a few verses of one surah played over, then playback stops (#129): each verse [verseTimes] times before
