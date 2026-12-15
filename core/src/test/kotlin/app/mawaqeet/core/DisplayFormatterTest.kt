@@ -148,4 +148,13 @@ class DisplayFormatterTest {
         assertEquals("12:05", DisplayFormatter(ENGLISH, DigitStyle.WESTERN).clockTime(midnight, twentyFourHour = false))
         assertEquals("00:05", DisplayFormatter(ENGLISH, DigitStyle.WESTERN).clockTime(midnight, twentyFourHour = true))
     }
+
+    @Test
+    fun `an hour of the day reads on the 12-hour clock with its morning or evening mark`() {
+        val arabic = DisplayFormatter(ARABIC, DigitStyle.ARABIC_INDIC)
+        val english = DisplayFormatter(ENGLISH, DigitStyle.WESTERN)
+
+        assertEquals(listOf("١٢ ص", "٩ ص", "١٢ م", "٩ م"), listOf(0, 9, 12, 21).map(arabic::hourOfDay))
+        assertEquals(listOf("12 AM", "9 AM", "12 PM", "9 PM"), listOf(0, 9, 12, 21).map(english::hourOfDay))
+    }
 }

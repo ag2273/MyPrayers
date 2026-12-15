@@ -68,6 +68,7 @@ import app.mawaqeet.alerts.SilenceLog
 import app.mawaqeet.core.PrayerSilence
 import app.mawaqeet.core.AdhkarReminder
 import app.mawaqeet.core.AdhkarSetId
+import app.mawaqeet.core.DhikrHours
 import app.mawaqeet.core.DhikrReminder
 import app.mawaqeet.core.RamadanSettings
 import app.mawaqeet.core.SuhoorReminder
@@ -297,9 +298,12 @@ private fun WorshipReminderRows(alerts: AlertSettings, actions: SettingsActions)
     val dhikr = alerts.worshipReminders.dhikr
     SectionTitle(stringResource(R.string.worship_reminders))
     Card {
+        val format = LocalDisplayFormatter.current
         SwitchRow(
             title = stringResource(R.string.dhikr_reminder),
-            description = stringResource(R.string.dhikr_reminder_description),
+            description = dhikr.hours?.let {
+                stringResource(R.string.dhikr_reminder_description_hours, format.hourOfDay(it.startHour), format.hourOfDay(it.endHour))
+            } ?: stringResource(R.string.dhikr_reminder_description),
             checked = dhikr.enabled,
             onChange = actions::setDhikrReminder,
         )
@@ -319,6 +323,8 @@ private fun WorshipReminderRows(alerts: AlertSettings, actions: SettingsActions)
                 },
                 Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
+            RowDivider()
+            DhikrHoursRows(dhikr.hours, actions)
         }
         RowDivider()
         SwitchRow(
@@ -335,6 +341,62 @@ private fun WorshipReminderRows(alerts: AlertSettings, actions: SettingsActions)
     SunnahPrayerRows(alerts.worshipReminders.sunnahPrayers, actions)
     FastReminderRows(alerts.worshipReminders.fasts, actions)
     RamadanRows(alerts.ramadan, actions, reminders = true)
+}
+
+/** The hours a new choice of «ساعات أختارها» starts from: 9 AM to 9 PM. */
+private val DEFAULT_DHIKR_HOURS = DhikrHours(9, 21)
+
+/**
+ * «ساعات التذكير» of the dhikr reminder: «من الشروق إلى العشاء» (the default) or «ساعات أختارها», which shows a «من»
+ * and an «إلى» row, each opening a list of the 24 hours. An end before the start runs past midnight.
+ */
+@Composable
+private fun DhikrHoursRows(hours: DhikrHours?, actions: SettingsActions) {
+    val format = LocalDisplayFormatter.current
+    Text(
+        stringResource(R.string.dhikr_hours),
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+    )
+    SegmentedChoice(
+        listOf(
+            Segment(stringResource(R.string.dhikr_hours_sun), hours == null) { actions.setDhikrHours(null) },
+            Segment(stringResource(R.string.dhikr_hours_custom), hours != null) { if (hours == null) actions.setDhikrHours(DEFAULT_DHIKR_HOURS) },
+        ),
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    )
+    if (hours == null) return
+    var picking by remember { mutableStateOf<Boolean?>(null) } // true: the start hour, false: the end hour
+    SettingRow(stringResource(R.string.dhikr_hours_from), format.hourOfDay(hours.startHour)) { picking = true }
+    SettingRow(stringResource(R.string.dhikr_hours_to), format.hourOfDay(hours.endHour)) { picking = false }
+    if (hours.endHour < hours.startHour) {
+        Text(
+            stringResource(R.string.dhikr_hours_overnight),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        )
+    }
+    val start = picking ?: return
+    val current = if (start) hours.startHour else hours.endHour
+    val other = if (start) hours.endHour else hours.startHour
+    AlertDialog(
+        onDismissRequest = { picking = null },
+        title = { Text(stringResource(if (start) R.string.dhikr_hours_from else R.string.dhikr_hours_to)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // The other end's hour is left out: the start and end hour always differ.
+                (0..23).filter { it != other }.forEach { hour ->
+                    ChoiceRow(format.hourOfDay(hour), "", selected = hour == current) {
+                        picking = null
+                        actions.setDhikrHours(if (start) DhikrHours(hour, other) else DhikrHours(other, hour))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 /**

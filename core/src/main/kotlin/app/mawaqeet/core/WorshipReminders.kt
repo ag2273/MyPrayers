@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.random.Random
 
 /**
@@ -11,7 +12,7 @@ import kotlin.random.Random
  * planned while the master switch ([AlertSettings.enabled]) is off. Each reminder is its own field.
  */
 data class WorshipReminders(
-    /** «ذكر الله والتسبيح»: a random [DhikrPhrase] every few hours between Sunrise and Isha (it replaced the salawat reminder). */
+    /** «ذكر الله والتسبيح»: a random [DhikrPhrase] every few hours, between Sunrise and Isha or in the hours chosen (it replaced the salawat reminder). */
     val dhikr: DhikrReminder = DhikrReminder(),
     val kahf: KahfReminder = KahfReminder(),
     /** «أذكار الصباح» (#75): [AdhkarReminder.minutes] after Fajr; opens the morning set, skipped once it is complete. */
@@ -51,6 +52,8 @@ data class DhikrReminder(
     val intervalHours: Int = DEFAULT_INTERVAL_HOURS,
     /** Say the dhikr aloud; kept while the reminder is off. */
     val sound: Boolean = true,
+    /** «ساعات التذكير»: the hours the reminders keep to; null keeps them between Sunrise and Isha. Kept while off. */
+    val hours: DhikrHours? = null,
 ) {
     init {
         require(intervalHours in INTERVAL_HOURS) { "Dhikr reminders come every $INTERVAL_HOURS hours, not $intervalHours" }
@@ -61,6 +64,17 @@ data class DhikrReminder(
     companion object {
         const val DEFAULT_INTERVAL_HOURS = 2
         val INTERVAL_HOURS = listOf(1, 2, 3)
+    }
+}
+
+/**
+ * The hours a [DhikrReminder] keeps to, on the phone's clock: the first reminder comes on [startHour], then one every
+ * interval, the last no later than [endHour]. An [endHour] before [startHour] runs past midnight into the next date.
+ */
+data class DhikrHours(val startHour: Int, val endHour: Int) {
+    init {
+        require(startHour in 0..23 && endHour in 0..23) { "Hours run 0 to 23, not $startHour to $endHour" }
+        require(startHour != endHour) { "The start and end hour differ, not both $startHour" }
     }
 }
 
@@ -159,11 +173,32 @@ data class PlannedWorshipReminder(
     }
 }
 
-/** The dhikr reminders of one Prayer Day: Sunrise + n × interval for n ≥ 1, strictly before Isha. */
-internal fun dhikrReminders(dhikr: DhikrReminder, prayerDay: LocalDate, sunrise: Instant, isha: Instant): List<PlannedWorshipReminder> {
+/**
+ * The dhikr reminders of one Prayer Day: Sunrise + n × interval for n ≥ 1, strictly before Isha; or, with chosen
+ * [DhikrReminder.hours], the start hour + n × interval for n ≥ 0, up to and including the end hour.
+ */
+internal fun dhikrReminders(
+    dhikr: DhikrReminder,
+    prayerDay: LocalDate,
+    sunrise: Instant,
+    isha: Instant,
+    zone: ZoneId,
+): List<PlannedWorshipReminder> {
     if (!dhikr.enabled) return emptyList()
-    return generateSequence(sunrise.plus(dhikr.interval)) { it.plus(dhikr.interval) }
-        .takeWhile { it.isBefore(isha) }
+    val hours = dhikr.hours
+    val first: Instant
+    val inWindow: (Instant) -> Boolean
+    if (hours == null) {
+        first = sunrise.plus(dhikr.interval)
+        inWindow = { it.isBefore(isha) }
+    } else {
+        first = prayerDay.atTime(hours.startHour, 0).atZone(zone).toInstant()
+        val endDate = if (hours.endHour < hours.startHour) prayerDay.plusDays(1) else prayerDay
+        val last = endDate.atTime(hours.endHour, 0).atZone(zone).toInstant()
+        inWindow = { !it.isAfter(last) }
+    }
+    return generateSequence(first) { it.plus(dhikr.interval) }
+        .takeWhile(inWindow)
         .take(PlannedWorshipReminder.MAX_SLOTS)
         .mapIndexed { slot, instant -> PlannedWorshipReminder(WorshipReminderKind.DHIKR, instant, prayerDay, slot, sound = dhikr.sound) }
         .toList()
